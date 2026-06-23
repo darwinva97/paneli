@@ -64,10 +64,11 @@ adaptadores de portabilidad (Postgres/Upstash/S3/SMTP/Node), UX tipo Hostinger
 
 ## Estrategia de migración del Bezenti vivo
 
-Bezenti queda corriendo. Paneli se construye en paralelo. Cuando Fase 3 esté
-lista, se migra el tenant "Owner = Bezenti" importando sus clients/projects como
-Subscriptions/Resources (script de import idempotente). El **mismo agente** sirve
-a ambos durante la transición (el control plane es lo que cambia).
+Bezenti queda corriendo. Paneli se construye en paralelo. **Bezenti pasa a ser el
+tenant raíz (owner) de Paneli** (D-011): cuando Fase 3 esté lista, se importan sus
+clients/projects como Subscriptions/Resources del tenant Bezenti (script
+idempotente), y `panel.bezenti.com` + su logo son el `Brand` del owner. El **mismo
+agente** sirve a ambos durante la transición (solo cambia el control plane).
 
 ## Riesgos / decisiones abiertas
 

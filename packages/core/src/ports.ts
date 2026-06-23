@@ -22,8 +22,8 @@ export interface CachePort {
 }
 
 export interface BlobPort {
-  put(key: string, body: Uint8Array | ReadableStream, contentType?: string): Promise<void>;
-  get(key: string): Promise<ReadableStream | null>;
+  put(key: string, body: Uint8Array, contentType?: string): Promise<void>;
+  get(key: string): Promise<Uint8Array | null>;
   delete(key: string): Promise<void>;
   /** URL firmada temporal (descargas de backups, etc.). */
   signedUrl(key: string, expiresSeconds: number): Promise<string>;

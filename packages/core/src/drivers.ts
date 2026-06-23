@@ -82,6 +82,7 @@ export interface Gateway {
   readonly kind: string; // culqi | stripe | mercadopago | paypal | manual
   charge(input: { amount: number; currency: string; customerRef: string; invoiceId: string }): Promise<ChargeResult>;
   refund(txnId: string, amount?: number): Promise<void>;
-  /** Procesa un webhook entrante y devuelve el efecto a aplicar. */
-  parseWebhook(req: Request): Promise<{ type: string; invoiceId?: string; txnId?: string; status?: string }>;
+  /** Procesa un webhook entrante (request agnóstico al runtime) y devuelve el
+   *  efecto a aplicar. El adaptador conoce el shape real del request. */
+  parseWebhook(req: unknown): Promise<{ type: string; invoiceId?: string; txnId?: string; status?: string }>;
 }

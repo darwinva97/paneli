@@ -91,9 +91,15 @@ webhook(event) → actualiza Invoice/Payment/Subscription
 refund(payment, amount)
 ```
 
-Adaptadores objetivo: **Culqi** y **MercadoPago** (Perú/LatAm), **Stripe**
-(internacional), **PayPal**, y `manual` (transferencia/efectivo, el admin marca
-pagado).
+**Orden de implementación (D-010):**
+1. **`manual`** — día 1, cero onboarding: Yape/PLIN/transferencia/efectivo; el
+   admin marca la factura pagada. Sirve para vender sin integrar nada.
+2. **MercadoPago** — primer adaptador automático. El más fácil para **persona
+   natural/profesional con negocio** en LatAm (sin empresa formal); tarjetas +
+   Yape en Perú vía Checkout.
+3. Después: **Culqi**, **Stripe** (internacional), **PayPal**.
+
+La interfaz es agnóstica: el motor de billing no asume ninguna pasarela.
 
 ## Flujo de dinero con resellers
 

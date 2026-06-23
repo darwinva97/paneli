@@ -82,11 +82,30 @@ API en **Hono** (Workers/Vercel/Node). El agente Go ya es portable.
 **Consecuencia:** Resuelve el dialecto de `packages/db` (Postgres). Nada de
 plataforma se importa en el core.
 
+## D-010 — Pasarela agnóstica; MercadoPago primero + `manual` de día 1
+**Contexto:** El cobro debe ser agnóstico, y el primer proveedor debe ser fácil de
+onboardear para **persona natural/profesional con negocio** (no empresa formal).
+**Decisión:** La interfaz `Gateway` es agnóstica (cualquier pasarela es un
+adaptador). Dos arrancan:
+- **`manual`** (día 1, cero onboarding): Yape/PLIN/transferencia/efectivo; el admin
+  marca la factura como pagada. No requiere cuenta de pasarela.
+- **MercadoPago** (primer adaptador automático): el más fácil en LatAm para
+  personas naturales (sin empresa formal), soporta tarjetas + Yape en Perú vía
+  Checkout. Culqi/Stripe/PayPal vienen después como adaptadores.
+**Consecuencia:** El motor de billing no asume ninguna pasarela. `manual` permite
+cobrar desde el día 1 sin integración.
+
+## D-011 — Paneli es el producto; Bezenti es el tenant owner
+**Contexto:** ¿Cómo conviven Paneli (software) y Bezenti (marca de hosting)?
+**Decisión:** **Paneli** = el software/plataforma. **Bezenti** = el **tenant raíz
+(owner)** que corre sobre Paneli (dogfooding). Los clients/projects actuales de
+Bezenti migran como Subscriptions/Resources del tenant Bezenti.
+**Consecuencia:** La migración (Fase 3+) importa Bezenti como owner tenant. El
+branding del owner (panel.bezenti.com, logo) es su `Brand`.
+
 ---
 
 ### Decisiones pendientes (por resolver)
-- **DP-A** Primera pasarela a implementar (Culqi vs Stripe vs MercadoPago).
 - **DP-B** Cómo medir ancho de banda (¿se factura/limita?).
 - **DP-C** Modelo de fee para resellers BYO (por reseller / por cliente / %).
 - **DP-D** ¿Se ofrece `container`/Docker? (define si hace falta runtime nuevo).
-- **DP-E** Nombre/branding del producto (Paneli) y si Bezenti queda como un tenant.
