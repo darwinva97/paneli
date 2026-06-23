@@ -128,12 +128,15 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   parseWebhook→paid/failed). `agent:web`. **DESPLEGADO en CF Workers + Neon.**
   **Pendiente:** ruta HTTP de alta + webhook MercadoPago en control-plane, drivers
   `agent:email/db/dns`, builder de planes en API.
-- ✅ **Panel (frontend v1)** — server-rendered en el Worker (`apps/control-plane/
-  src/panel.ts`): login demo por cookie + dashboard role-aware (owner ve todo,
-  reseller su subárbol, cliente lo suyo) usando scoping; `/panel/seed` siembra
-  demo. Vistas puras con tests. **Pendiente:** auth real (better-auth),
-  white-label por tenant, evolucionar a SPA si hace falta.
-- ⏭️ Auth real (better-auth) + más vistas (crear plan, alta, métricas).
+- ✅ **Auth real (better-auth)** — email/contraseña + plugin **admin** (roles/ban/
+  impersonation), adaptador Drizzle sobre Neon, montado en `/api/auth/*`. Bootstrap:
+  cada signup crea su propio tenant owner (owner_admin). Sesión→Actor vía membresía.
+  **Verificado EN VIVO** (sign-up→dashboard owner). Listo para `socialProviders`.
+- ✅ **Panel (frontend v1)** — server-rendered en el Worker (`panel.ts`): login
+  email/contraseña (llama a better-auth) + dashboard role-aware (owner/reseller/
+  cliente) usando scoping. Vistas puras con tests.
+- ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
+  white-label por tenant.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).
