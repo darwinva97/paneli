@@ -9,7 +9,7 @@ import type {
 } from "@paneli/core";
 import type { Db } from "./client";
 import {
-  subscriptions, tenants, plans, planEntitlements, subscriptionEntitlements, invoices, resources,
+  subscriptions, tenants, users, plans, planEntitlements, subscriptionEntitlements, invoices, resources,
 } from "./schema";
 
 /** Todos los tenants (id+parentId) para construir el TenantTree (scoping). */
