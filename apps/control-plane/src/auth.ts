@@ -15,8 +15,17 @@ export interface AuthOptions {
   onUserCreated?: (userId: string) => Promise<void>;
 }
 
-export function createAuth(db: Db, opts: AuthOptions) {
-  return betterAuth({
+/** Superficie mínima que usamos del instance de better-auth (evita filtrar tipos
+ *  internos de zod en la inferencia — TS2742). */
+export interface AuthInstance {
+  handler: (req: Request) => Promise<Response>;
+  api: {
+    getSession: (opts: { headers: Headers }) => Promise<{ user: { id: string } } | null>;
+  };
+}
+
+export function createAuth(db: Db, opts: AuthOptions): AuthInstance {
+  const auth = betterAuth({
     secret: opts.secret,
     baseURL: opts.baseURL,
     basePath: "/api/auth",
@@ -40,6 +49,7 @@ export function createAuth(db: Db, opts: AuthOptions) {
     },
     // socialProviders: { google: {...}, github: {...} }  ← se añaden aquí
   });
+  return auth as unknown as AuthInstance;
 }
 
-export type Auth = ReturnType<typeof createAuth>;
+export type Auth = AuthInstance;
