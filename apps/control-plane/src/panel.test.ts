@@ -148,4 +148,17 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain("a.com");
     expect(h).toContain('action="/panel/sites/r1/ssl"');
   });
+
+  it("siteContextView en ?m=apps muestra el autoinstalador y las apps instaladas", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "a", status: "active", externalRef: "a" },
+      active: "apps",
+      sites: [],
+      apps: [{ id: "a1", app: "wordpress", domain: "x.com", version: "6.5", adminUrl: "" }],
+    });
+    expect(h).toContain("Aplicaciones instaladas (1)");
+    expect(h).toContain("WordPress"); // nombre del catálogo
+    expect(h).toContain('action="/panel/sites/r1/apps"');
+  });
 });

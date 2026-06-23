@@ -15,12 +15,15 @@ import { agentWebDnsOps } from "./web-dns";
 import { demoDnsOps } from "./web-dns-demo";
 import { agentWebSslOps } from "./web-ssl";
 import { demoSslOps } from "./web-ssl-demo";
+import { agentWebAppOps } from "./web-apps";
+import { demoAppOps } from "./web-apps-demo";
 
 export function agentWebManagement(fetchFn?: FetchFn): ManagementDriver {
   return {
     id: "agent:web",
     serviceType: "web",
     sites: agentWebSiteOps(fetchFn),
+    apps: agentWebAppOps(fetchFn),
     databases: agentWebDatabaseOps(fetchFn),
     files: agentWebFileOps(fetchFn),
     dns: agentWebDnsOps(fetchFn),
@@ -33,6 +36,7 @@ export function demoWebManagement(siteSeed?: Record<string, Website[]>): Managem
     id: "demo:web",
     serviceType: "web",
     sites: demoSiteOps(siteSeed),
+    apps: demoAppOps(),
     databases: demoDatabaseOps(),
     files: demoFileOps(),
     dns: demoDnsOps(),

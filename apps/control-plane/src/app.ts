@@ -7,7 +7,7 @@
 import { Hono } from "hono";
 import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
-  type DnsRecord, type SslCertificate, type AgentContext,
+  type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
@@ -178,8 +178,10 @@ export function createApp(deps: AppDeps) {
     let fileManagerUrl = "";
     let dnsRecords: DnsRecord[] = [];
     let sslCertificates: SslCertificate[] = [];
+    let apps: InstalledApp[] = [];
     try {
       if (active === "sites" && mgr?.sites) sites = await mgr.sites.listSites(ctx, account.externalRef);
+      if (active === "apps" && mgr?.apps) apps = await mgr.apps.listInstalled(ctx, account.externalRef);
       if (active === "databases" && mgr?.databases) {
         databases = await mgr.databases.listDatabases(ctx, account.externalRef);
         phpMyAdminUrl = mgr.databases.phpMyAdminUrl(ctx, account.externalRef);
@@ -196,7 +198,7 @@ export function createApp(deps: AppDeps) {
     return c.html(
       siteContextView({
         brandName: brand(), account, active, sites, databases, phpMyAdminUrl,
-        ftpAccounts, fileManagerUrl, dnsRecords, sslCertificates,
+        ftpAccounts, fileManagerUrl, dnsRecords, sslCertificates, apps,
       }),
     );
   });
@@ -363,6 +365,41 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/sites/${account.id}?m=ssl`);
+  });
+
+  // Instalar app 1-click (autoinstalador).
+  app.post("/panel/sites/:id/apps", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.apps;
+    const f = await c.req.parseBody();
+    const app_ = String(f["app"] ?? "").trim();
+    const domain = String(f["domain"] ?? "").trim();
+    if (ops && app_ && domain) {
+      try {
+        await ops.install(account.agent ?? EMPTY_AGENT, account.externalRef, { app: app_, domain });
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=apps`);
+  });
+
+  // Desinstalar app.
+  app.post("/panel/sites/:id/apps/:appId/uninstall", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.apps;
+    if (ops) {
+      try {
+        await ops.uninstall(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("appId"));
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=apps`);
   });
 
   return app;

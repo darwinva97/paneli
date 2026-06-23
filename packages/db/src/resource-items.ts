@@ -6,8 +6,8 @@
  */
 import { and, eq } from "drizzle-orm";
 import type {
-  ManagementDriver, SiteOps, DatabaseOps, FileOps, DnsOps, SslOps,
-  Website, Database, FtpAccount, DnsRecord, SslCertificate,
+  ManagementDriver, SiteOps, DatabaseOps, FileOps, DnsOps, SslOps, AppOps,
+  Website, Database, FtpAccount, DnsRecord, SslCertificate, InstalledApp,
 } from "@paneli/core";
 import type { Db } from "./client";
 import { resourceItems } from "./schema";
@@ -168,11 +168,48 @@ function sslOps(db: Db): SslOps {
   };
 }
 
+function appOps(db: Db): AppOps {
+  return {
+    async listInstalled(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "app")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as Partial<InstalledApp>;
+        return {
+          id: r.name,
+          app: d.app ?? "",
+          domain: d.domain ?? "",
+          version: d.version ?? "latest",
+          adminUrl: d.adminUrl ?? "",
+        } satisfies InstalledApp;
+      });
+    },
+    async install(_ctx, ref, i) {
+      const app: InstalledApp = { id: crypto.randomUUID(), app: i.app, domain: i.domain, version: "latest", adminUrl: "" };
+      await db.insert(resourceItems).values({
+        resourceRef: ref,
+        kind: "app",
+        name: app.id,
+        data: { app: app.app, domain: app.domain, version: app.version, adminUrl: app.adminUrl },
+      });
+      return app;
+    },
+    async uninstall(_ctx, ref, id) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "app"), eq(resourceItems.name, id)));
+    },
+  };
+}
+
 export function dbWebManagement(db: Db): ManagementDriver {
   return {
     id: "db:web",
     serviceType: "web",
     sites: siteOps(db),
+    apps: appOps(db),
     databases: databaseOps(db),
     files: fileOps(db),
     dns: dnsOps(db),

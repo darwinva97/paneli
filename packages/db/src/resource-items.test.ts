@@ -63,4 +63,13 @@ describe.skipIf(!url)("dbWebManagement (resource_items, integración Postgres)",
     expect(certs.map((c) => c.domain)).toEqual(["uno.com"]);
     expect(certs[0]!.active).toBe(true);
   });
+
+  it("apps: instalar, listar y desinstalar", async () => {
+    const a = await mgr.apps!.install(ctx, REF, { app: "wordpress", domain: "uno.com" });
+    expect(a.version).toBe("latest");
+    const list = await mgr.apps!.listInstalled(ctx, REF);
+    expect(list.map((x) => x.app)).toEqual(["wordpress"]);
+    await mgr.apps!.uninstall(ctx, REF, a.id);
+    expect(await mgr.apps!.listInstalled(ctx, REF)).toEqual([]);
+  });
 });

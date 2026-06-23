@@ -144,7 +144,8 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   contra el agente) + `db:web` (persistente en `resource_items`, fiable entre
   isolates) + `demo*` (in-memory, tests), `resolveManager` en el worker. Sidebar
   contextual con divulgación progresiva; phpMyAdmin y gestor de archivos = deep-links.
-  Pendiente del módulo: WordPress 1-click, Rendimiento, Avanzado (SSH/PHP/Cron/Git).
+  + **Autoinstalador 1-click** (`AppOps`: WordPress/WooCommerce/Joomla/PrestaShop).
+  Pendiente del módulo: Rendimiento, Avanzado (SSH/PHP/Cron/Git).
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
   white-label por tenant. Módulos Dominios/Emails/VPS = specs 09/10/11.
 

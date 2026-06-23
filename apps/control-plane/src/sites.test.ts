@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
-  type DnsRecord, type SslCertificate,
+  type DnsRecord, type SslCertificate, type InstalledApp,
 } from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
@@ -21,6 +21,7 @@ function makeApp(
 ) {
   const dnsStore: Record<string, DnsRecord[]> = {};
   const sslStore: Record<string, SslCertificate[]> = {};
+  const appsStore: Record<string, InstalledApp[]> = {};
   const mgr: ManagementDriver = {
     id: "demo:web",
     serviceType: "web",
@@ -93,6 +94,25 @@ function makeApp(
         const cert: SslCertificate = { domain, active: true, issuer: "Demo CA", expiresAt: "" };
         sslStore[ref] = [...(sslStore[ref] ?? []).filter((c) => c.domain !== domain), cert];
         return cert;
+      },
+    },
+    apps: {
+      async listInstalled(_c, ref) {
+        return appsStore[ref] ?? [];
+      },
+      async install(_c, ref, i) {
+        const app: InstalledApp = {
+          id: `app${(appsStore[ref]?.length ?? 0) + 1}`,
+          app: i.app,
+          domain: i.domain,
+          version: "latest",
+          adminUrl: "",
+        };
+        appsStore[ref] = [...(appsStore[ref] ?? []), app];
+        return app;
+      },
+      async uninstall(_c, ref, id) {
+        appsStore[ref] = (appsStore[ref] ?? []).filter((a) => a.id !== id);
       },
     },
   };
@@ -251,5 +271,15 @@ describe("control-plane / módulo Sitios web — DNS y SSL (rutas)", () => {
     const html = await (await app.request("/panel/sites/r1?m=ssl")).text();
     expect(html).toContain("Certificados SSL (1)");
     expect(html).toContain("midominio.com");
+  });
+
+  it("instalar WordPress (autoinstalador) y verlo al recargar (?m=apps)", async () => {
+    const app = makeApp({});
+    const inst = await app.request("/panel/sites/r1/apps", form("app=wordpress&domain=blog.com"));
+    expect(inst.status).toBe(302);
+    expect(inst.headers.get("location")).toBe("/panel/sites/r1?m=apps");
+    const html = await (await app.request("/panel/sites/r1?m=apps")).text();
+    expect(html).toContain("Aplicaciones instaladas (1)");
+    expect(html).toContain("WordPress");
   });
 });

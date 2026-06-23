@@ -106,6 +106,34 @@ export interface SslOps {
   issueCertificate(ctx: AgentContext, accountRef: string, domain: string): Promise<SslCertificate>;
 }
 
+/** Catálogo de apps instalables 1-click (autoinstalador, docs/08). */
+export const APP_CATALOG: { key: string; name: string }[] = [
+  { key: "wordpress", name: "WordPress" },
+  { key: "woocommerce", name: "WooCommerce" },
+  { key: "joomla", name: "Joomla" },
+  { key: "prestashop", name: "PrestaShop" },
+];
+
+export interface InstalledApp {
+  id: string;
+  app: string; // key del catálogo
+  domain: string;
+  version: string;
+  adminUrl: string; // deep-link al admin (p.ej. wp-admin); "" si no aplica
+}
+
+export interface NewApp {
+  app: string;
+  domain: string;
+}
+
+/** Capacidad: autoinstalador de aplicaciones (1-click). */
+export interface AppOps {
+  listInstalled(ctx: AgentContext, accountRef: string): Promise<InstalledApp[]>;
+  install(ctx: AgentContext, accountRef: string, input: NewApp): Promise<InstalledApp>;
+  uninstall(ctx: AgentContext, accountRef: string, id: string): Promise<void>;
+}
+
 /**
  * Un ManagementDriver expone las capacidades que implementa (las demás quedan
  * `undefined`). El loop de hosting compartido cierra con sites/databases/files/
@@ -119,10 +147,11 @@ export interface ManagementDriver {
   files?: FileOps;
   dns?: DnsOps;
   ssl?: SslOps;
+  apps?: AppOps;
 }
 
 /** Claves de capacidad conocidas (orden de slices del loop de hosting). */
-export const MANAGEMENT_CAPABILITIES = ["sites", "files", "databases", "dns", "ssl"] as const;
+export const MANAGEMENT_CAPABILITIES = ["sites", "apps", "files", "databases", "dns", "ssl"] as const;
 export type ManagementCapability = (typeof MANAGEMENT_CAPABILITIES)[number];
 
 /** Capacidades activas de un driver (para que la UI decida qué ofrecer). */
@@ -147,6 +176,7 @@ export interface WebSubmodule {
 export const WEB_SUBMODULES: WebSubmodule[] = [
   { key: "panel", label: "Panel", ready: true },
   { key: "sites", label: "Sitios", cap: "sites", ready: true },
+  { key: "apps", label: "Aplicaciones", cap: "apps", ready: true },
   { key: "databases", label: "Bases de datos", cap: "databases", ready: true },
   { key: "files", label: "Archivos", cap: "files", ready: true },
   { key: "dns", label: "DNS", cap: "dns", ready: true },

@@ -5,7 +5,8 @@
  */
 
 import {
-  WEB_SUBMODULES, type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate,
+  WEB_SUBMODULES, APP_CATALOG,
+  type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
 } from "@paneli/core";
 
 export interface PanelActor {
@@ -181,6 +182,7 @@ export function siteContextView(d: {
   fileManagerUrl?: string;
   dnsRecords?: DnsRecord[];
   sslCertificates?: SslCertificate[];
+  apps?: InstalledApp[];
 }): string {
   const side = WEB_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -191,6 +193,8 @@ export function siteContextView(d: {
   const content =
     d.active === "sites"
       ? sitesPanel(d.account, d.sites)
+      : d.active === "apps"
+      ? appsPanel(d.account, d.apps ?? [])
       : d.active === "databases"
         ? databasesPanel(d.account, d.databases ?? [], d.phpMyAdminUrl ?? "")
         : d.active === "files"
@@ -312,6 +316,31 @@ function sslPanel(account: WebAccountView, certs: SslCertificate[]): string {
 <form method="post" action="/panel/sites/${account.id}/ssl">
 <label>Dominio</label><input name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
 <div style="margin-top:12px"><button>Emitir SSL</button></div></form></div>`;
+}
+
+function appCatalogName(key: string): string {
+  return APP_CATALOG.find((a) => a.key === key)?.name ?? key;
+}
+
+function appsPanel(account: WebAccountView, apps: InstalledApp[]): string {
+  const rows = apps.length
+    ? apps
+        .map(
+          (a) =>
+            `<tr><td>${esc(appCatalogName(a.app))}</td><td><code>${esc(a.domain)}</code></td><td class="muted">${esc(a.version)}</td>` +
+            `<td style="text-align:right">${a.adminUrl ? `<a href="${a.adminUrl}" target="_blank" rel="noopener">Admin ↗</a> ` : ""}` +
+            `<form method="post" action="/panel/sites/${account.id}/apps/${encodeURIComponent(a.id)}/uninstall" style="display:inline" onsubmit="return confirm('¿Desinstalar ${esc(appCatalogName(a.app))}?')"><button class="danger">Quitar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin aplicaciones instaladas. Instala una abajo.</td></tr>`;
+  const opts = APP_CATALOG.map((a) => `<option value="${a.key}">${esc(a.name)}</option>`).join("");
+  return `<div class="card"><h2>Aplicaciones instaladas (${apps.length})</h2>
+<table><thead><tr><th>App</th><th>Dominio</th><th>Versión</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Autoinstalador (1-click)</h2>
+<form method="post" action="/panel/sites/${account.id}/apps">
+<label>Aplicación</label><select name="app">${opts}</select>
+<label>Dominio</label><input name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Instalar</button></div></form></div>`;
 }
 
 function accountSummary(account: WebAccountView, nSites: number): string {
