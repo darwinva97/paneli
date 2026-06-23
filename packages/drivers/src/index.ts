@@ -2,3 +2,5 @@
 // drivers). Implementan las interfaces de @paneli/core. Añadir un proveedor =
 // un adaptador nuevo aquí, sin tocar el core.
 export * from "./gateways/manual";
+export * from "./agent/client";
+export * from "./services/web";
