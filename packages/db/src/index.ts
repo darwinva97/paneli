@@ -4,5 +4,6 @@ export * from "./schema";
 export * from "./client";
 export * from "./client-neon";
 export * from "./repos";
+export * from "./resource-items";
 import * as schema from "./schema";
 export { schema };

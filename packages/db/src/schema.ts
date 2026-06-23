@@ -231,6 +231,17 @@ export const resources = pgTable("resources", {
   createdAt: createdAt(),
 });
 
+// Items operacionales de un Recurso (sitios, bases, registros DNS, …): lo que el
+// cliente crea DENTRO de su cuenta (docs/08, DP-E). Clave = externalRef de la
+// cuenta. Backing del ManagementDriver `db:web` (persistencia sin Nodo real).
+export const resourceItems = pgTable("resource_items", {
+  resourceRef: text("resource_ref").notNull(),
+  kind: text("kind").notNull(), // site | database | dns | …
+  name: text("name").notNull(), // dominio | nombre de base | …
+  data: jsonb("data"),
+  createdAt: createdAt(),
+}, (t) => ({ pk: primaryKey({ columns: [t.resourceRef, t.kind, t.name] }) }));
+
 // ── Facturación ────────────────────────────────────────────────────────────────
 export const invoices = pgTable("invoices", {
   id: id(),

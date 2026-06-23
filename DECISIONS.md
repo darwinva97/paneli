@@ -123,5 +123,8 @@ implementación de `SiteOps`. No rompe el modelo existente: es aditivo.
 - **DP-B** Cómo medir ancho de banda (¿se factura/limita?).
 - **DP-C** Modelo de fee para resellers BYO (por reseller / por cliente / %).
 - **DP-D** ¿Se ofrece `container`/Docker? (define si hace falta runtime nuevo).
-- **DP-E** ¿Persistir cada "sitio" como sub-Recurso en DB, o solo tras `SiteOps`
-  contra el agente? (afecta métricas/facturación por sitio).
+- **DP-E** ✅ *Resuelto:* los items operacionales (sitios, bases, …) se persisten
+  en la tabla `resource_items` (clave = externalRef de la cuenta), no como
+  Recursos completos. Backing del ManagementDriver `db:web` (fiable entre isolates,
+  sin Nodo). El path real `agent:web` opera contra el agente. Promover un item a
+  Recurso facturable queda para cuando haya métricas por sitio.

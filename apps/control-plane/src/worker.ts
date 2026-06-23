@@ -5,10 +5,10 @@
  */
 import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
-  ensureSampleWebAccount,
+  ensureSampleWebAccount, dbWebManagement,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
-import { agentWebManagement, demoWebManagement } from "@paneli/drivers";
+import { agentWebManagement } from "@paneli/drivers";
 import { createApp } from "./app";
 import { actorFromHeaders } from "./context";
 import { createAuth } from "./auth";
@@ -18,12 +18,6 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
 }
-
-// ManagementDriver demo (in-memory, por isolate) para cuentas sin Nodo real:
-// hace clickeable el panel de cliente en vivo mientras no hay agente (docs/08).
-const demoMgr = demoWebManagement({
-  "demo-acct": [{ id: "demo-1", domain: "ejemplo.com", kind: "wordpress", ssl: true }],
-});
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -40,7 +34,9 @@ export default {
       getActor: (r) => actorFromHeaders(r.headers),
       getTree: async () => new TenantTree(await listTenants(db)),
       repo: subscriptionsRepo(db),
-      resolveManager: (account) => (account.agent ? agentWebManagement() : demoMgr),
+      // Sin Nodo real → ManagementDriver respaldado en la BD (persistente entre
+      // isolates); con Nodo → agente real.
+      resolveManager: (account) => (account.agent ? agentWebManagement() : dbWebManagement(db)),
       ensureSampleWebAccount: (tenantId, userId) => ensureSampleWebAccount(db, tenantId, userId),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {

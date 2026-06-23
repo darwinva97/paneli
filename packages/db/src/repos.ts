@@ -204,7 +204,7 @@ export async function ensureSampleWebAccount(db: Db, tenantId: string, userId: s
       serviceType: "web",
       driver: "agent:web",
       status: "active",
-      externalRef: `sample-${tenantId.slice(0, 8)}`,
+      externalRef: `sample-${tenantId}`, // único por tenant (clave de resource_items)
     })
     .returning({ id: resources.id });
   return res!.id;

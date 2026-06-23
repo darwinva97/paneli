@@ -1,0 +1,69 @@
+/**
+ * ManagementDriver `db:web`: respalda las operaciones del panel (sitios, bases…)
+ * en la tabla `resource_items` (persistencia en la propia BD, sin Nodo real).
+ * Es la variante demo/"local" fiable entre isolates (a diferencia del in-memory).
+ * El path real sigue siendo `agent:web` contra el agente del Nodo. docs/08, DP-E.
+ */
+import { and, eq } from "drizzle-orm";
+import type { ManagementDriver, SiteOps, DatabaseOps, Website, Database } from "@paneli/core";
+import type { Db } from "./client";
+import { resourceItems } from "./schema";
+
+function siteOps(db: Db): SiteOps {
+  return {
+    async listSites(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "site")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as { kind?: string; ssl?: boolean };
+        return { id: r.name, domain: r.name, kind: d.kind ?? "php", ssl: d.ssl ?? false } satisfies Website;
+      });
+    },
+    async createSite(_ctx, ref, input) {
+      await db
+        .insert(resourceItems)
+        .values({ resourceRef: ref, kind: "site", name: input.domain, data: { kind: "php", ssl: false } })
+        .onConflictDoNothing();
+      return { id: input.domain, domain: input.domain, kind: "php", ssl: false };
+    },
+    async deleteSite(_ctx, ref, siteId) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "site"), eq(resourceItems.name, siteId)));
+    },
+  };
+}
+
+function databaseOps(db: Db): DatabaseOps {
+  return {
+    async listDatabases(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "database")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as { user?: string };
+        return { name: r.name, user: d.user ?? "" } satisfies Database;
+      });
+    },
+    async createDatabase(_ctx, ref, input) {
+      await db
+        .insert(resourceItems)
+        .values({ resourceRef: ref, kind: "database", name: input.name, data: { user: input.user } })
+        .onConflictDoNothing();
+      return { name: input.name, user: input.user };
+    },
+    async deleteDatabase(_ctx, ref, name) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "database"), eq(resourceItems.name, name)));
+    },
+    phpMyAdminUrl: () => "", // sin herramienta externa en modo sin-Nodo
+  };
+}
+
+export function dbWebManagement(db: Db): ManagementDriver {
+  return { id: "db:web", serviceType: "web", sites: siteOps(db), databases: databaseOps(db) };
+}
