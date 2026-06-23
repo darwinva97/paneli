@@ -95,11 +95,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   `createPostgresDb` + `subscriptionsRepo`, y test de **integración contra Postgres
   real** en CI (48 tests verdes). **Pendiente Fase 2:** auth real better-auth
   (sesión → Actor) + wiring del entrypoint (DB + árbol desde DB).
-- 🚧 Fase 3 (dominio) — `subscription` (máquina de estados: estado+evento →
-  estado+efecto sobre recursos provision/resume/suspend/deprovision) y
-  `provisioning` (`planResources`: entitlements → items {serviceType,driver,mode}).
-  Ambos puros y con tests. **Pendiente:** orquestador (transition+plan+placement+
-  drivers), builder de planes en API, billing `manual`+MercadoPago.
+- ✅ Fase 3 (dominio puro completo, con tests) — `subscription` (máquina de
+  estados → efecto sobre recursos), `provisioning` (`planResources`),
+  `orchestration` (`planProvisioning` = plan + placement por item). Junto a
+  `entitlements`/`placement`/`tenancy`, el núcleo que decide TODO está cerrado.
+  **Pendiente Fase 3 (integración):** drivers reales (agente de Bezenti, managed
+  providers), builder de planes en API, billing `manual`+MercadoPago, ejecutor que
+  corre el plan llamando a los drivers.
+- ⏭️ Auth real (better-auth) + entrypoint del runtime + panel (UI).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).
