@@ -10,12 +10,10 @@ const fakeSites: SiteOps = {
 };
 
 describe("management — superficie de operaciones (D-012)", () => {
-  it("WEB_SUBMODULES: Sitios/BD/Archivos listos; DNS aún pendiente", () => {
+  it("WEB_SUBMODULES: el loop de hosting compartido está listo; Avanzado pendiente", () => {
     const ready = (k: string) => WEB_SUBMODULES.find((s) => s.key === k)?.ready;
-    expect(ready("sites")).toBe(true);
-    expect(ready("databases")).toBe(true);
-    expect(ready("files")).toBe(true);
-    expect(ready("dns")).toBe(false); // llega en el slice 4
+    for (const k of ["sites", "databases", "files", "dns", "ssl"]) expect(ready(k)).toBe(true);
+    expect(ready("advanced")).toBe(false); // módulo posterior
   });
 
   it("managementCapabilities refleja solo las capacidades implementadas", () => {

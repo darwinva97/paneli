@@ -11,6 +11,10 @@ import { agentWebDatabaseOps } from "./web-databases";
 import { demoDatabaseOps } from "./web-databases-demo";
 import { agentWebFileOps } from "./web-files";
 import { demoFileOps } from "./web-files-demo";
+import { agentWebDnsOps } from "./web-dns";
+import { demoDnsOps } from "./web-dns-demo";
+import { agentWebSslOps } from "./web-ssl";
+import { demoSslOps } from "./web-ssl-demo";
 
 export function agentWebManagement(fetchFn?: FetchFn): ManagementDriver {
   return {
@@ -19,6 +23,8 @@ export function agentWebManagement(fetchFn?: FetchFn): ManagementDriver {
     sites: agentWebSiteOps(fetchFn),
     databases: agentWebDatabaseOps(fetchFn),
     files: agentWebFileOps(fetchFn),
+    dns: agentWebDnsOps(fetchFn),
+    ssl: agentWebSslOps(fetchFn),
   };
 }
 
@@ -29,5 +35,7 @@ export function demoWebManagement(siteSeed?: Record<string, Website[]>): Managem
     sites: demoSiteOps(siteSeed),
     databases: demoDatabaseOps(),
     files: demoFileOps(),
+    dns: demoDnsOps(),
+    ssl: demoSslOps(),
   };
 }

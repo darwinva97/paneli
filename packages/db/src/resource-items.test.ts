@@ -46,4 +46,21 @@ describe.skipIf(!url)("dbWebManagement (resource_items, integración Postgres)",
     await mgr.files!.deleteFtpAccount(ctx, REF, "ftp1");
     expect(await mgr.files!.listFtpAccounts(ctx, REF)).toEqual([]);
   });
+
+  it("dns: crear (TTL por defecto), listar y borrar por id", async () => {
+    const rec = await mgr.dns!.createRecord(ctx, REF, { type: "A", name: "@", value: "1.2.3.4" });
+    expect(rec.ttl).toBe(3600);
+    const recs = await mgr.dns!.listRecords(ctx, REF);
+    expect(recs).toHaveLength(1);
+    expect(recs[0]!.value).toBe("1.2.3.4");
+    await mgr.dns!.deleteRecord(ctx, REF, rec.id);
+    expect(await mgr.dns!.listRecords(ctx, REF)).toEqual([]);
+  });
+
+  it("ssl: emitir y listar certificados", async () => {
+    await mgr.ssl!.issueCertificate(ctx, REF, "uno.com");
+    const certs = await mgr.ssl!.listCertificates(ctx, REF);
+    expect(certs.map((c) => c.domain)).toEqual(["uno.com"]);
+    expect(certs[0]!.active).toBe(true);
+  });
 });

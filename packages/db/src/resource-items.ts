@@ -6,7 +6,8 @@
  */
 import { and, eq } from "drizzle-orm";
 import type {
-  ManagementDriver, SiteOps, DatabaseOps, FileOps, Website, Database, FtpAccount,
+  ManagementDriver, SiteOps, DatabaseOps, FileOps, DnsOps, SslOps,
+  Website, Database, FtpAccount, DnsRecord, SslCertificate,
 } from "@paneli/core";
 import type { Db } from "./client";
 import { resourceItems } from "./schema";
@@ -95,6 +96,86 @@ function fileOps(db: Db): FileOps {
   };
 }
 
+function dnsOps(db: Db): DnsOps {
+  return {
+    async listRecords(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "dns")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as Partial<DnsRecord>;
+        return {
+          id: r.name,
+          type: d.type ?? "A",
+          name: d.name ?? "@",
+          value: d.value ?? "",
+          ttl: d.ttl ?? 3600,
+          priority: d.priority ?? 0,
+        } satisfies DnsRecord;
+      });
+    },
+    async createRecord(_ctx, ref, i) {
+      const rec: DnsRecord = {
+        id: crypto.randomUUID(),
+        type: i.type,
+        name: i.name,
+        value: i.value,
+        ttl: i.ttl ?? 3600,
+        priority: i.priority ?? 0,
+      };
+      await db.insert(resourceItems).values({
+        resourceRef: ref,
+        kind: "dns",
+        name: rec.id,
+        data: { type: rec.type, name: rec.name, value: rec.value, ttl: rec.ttl, priority: rec.priority },
+      });
+      return rec;
+    },
+    async deleteRecord(_ctx, ref, recordId) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "dns"), eq(resourceItems.name, recordId)));
+    },
+  };
+}
+
+function sslOps(db: Db): SslOps {
+  return {
+    async listCertificates(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "ssl")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as { active?: boolean; issuer?: string; expiresAt?: string };
+        return {
+          domain: r.name,
+          active: d.active ?? true,
+          issuer: d.issuer ?? "Demo CA",
+          expiresAt: d.expiresAt ?? "",
+        } satisfies SslCertificate;
+      });
+    },
+    async issueCertificate(_ctx, ref, domain) {
+      const cert: SslCertificate = { domain, active: true, issuer: "Demo CA", expiresAt: "" };
+      await db
+        .insert(resourceItems)
+        .values({ resourceRef: ref, kind: "ssl", name: domain, data: { active: true, issuer: "Demo CA", expiresAt: "" } })
+        .onConflictDoNothing();
+      return cert;
+    },
+  };
+}
+
 export function dbWebManagement(db: Db): ManagementDriver {
-  return { id: "db:web", serviceType: "web", sites: siteOps(db), databases: databaseOps(db), files: fileOps(db) };
+  return {
+    id: "db:web",
+    serviceType: "web",
+    sites: siteOps(db),
+    databases: databaseOps(db),
+    files: fileOps(db),
+    dns: dnsOps(db),
+    ssl: sslOps(db),
+  };
 }

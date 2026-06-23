@@ -137,14 +137,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
 - ✅ **Panel (frontend v1)** — server-rendered en el Worker (`panel.ts`): login
   email/contraseña (llama a better-auth) + dashboard role-aware (owner/reseller/
   cliente) usando scoping. Vistas puras con tests.
-- 🚧 **Panel de cliente (loop de hosting compartido)** — `docs/08` + D-012.
-  Módulo **Sitios web** por slices: **(1) Sitios ✅ · (2) Bases de datos ✅ ·
-  (3) Archivos/FTP ✅** → (4) DNS → (5) SSL. Base: `core/management.ts`
-  (`ManagementDriver` con `SiteOps`/`DatabaseOps`/`FileOps`/…), drivers `agent:web*`
-  (real) + `db:web` (persistente en `resource_items`, fiable entre isolates) + `demo*`
-  (in-memory, tests), `resolveManager` en el worker. Persistencia demo en
-  `resource_items` (DP-E). IA del módulo en el panel (índice + sidebar contextual;
-  Sitios/BD/Archivos funcionales; phpMyAdmin y gestor de archivos como deep-links).
+- ✅ **Panel de cliente (loop de hosting compartido COMPLETO)** — `docs/08` + D-012.
+  Módulo **Sitios web**, 5 slices: **(1) Sitios · (2) Bases de datos · (3) Archivos/FTP
+  · (4) DNS · (5) SSL** — todos en vivo. Base: `core/management.ts` (`ManagementDriver`
+  = `SiteOps`/`DatabaseOps`/`FileOps`/`DnsOps`/`SslOps`), drivers `agent:web*` (real,
+  contra el agente) + `db:web` (persistente en `resource_items`, fiable entre
+  isolates) + `demo*` (in-memory, tests), `resolveManager` en el worker. Sidebar
+  contextual con divulgación progresiva; phpMyAdmin y gestor de archivos = deep-links.
+  Pendiente del módulo: WordPress 1-click, Rendimiento, Avanzado (SSH/PHP/Cron/Git).
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
   white-label por tenant. Módulos Dominios/Emails/VPS = specs 09/10/11.
 

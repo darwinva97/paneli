@@ -11,4 +11,8 @@ export * from "./services/web-databases";
 export * from "./services/web-databases-demo";
 export * from "./services/web-files";
 export * from "./services/web-files-demo";
+export * from "./services/web-dns";
+export * from "./services/web-dns-demo";
+export * from "./services/web-ssl";
+export * from "./services/web-ssl-demo";
 export * from "./services/web-management";

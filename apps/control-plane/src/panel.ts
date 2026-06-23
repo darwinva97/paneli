@@ -4,7 +4,9 @@
  * real pendiente). HTML con estilos inline para un solo deploy en el Worker.
  */
 
-import { WEB_SUBMODULES, type Website, type Database, type FtpAccount } from "@paneli/core";
+import {
+  WEB_SUBMODULES, type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate,
+} from "@paneli/core";
 
 export interface PanelActor {
   role: string;
@@ -177,6 +179,8 @@ export function siteContextView(d: {
   phpMyAdminUrl?: string;
   ftpAccounts?: FtpAccount[];
   fileManagerUrl?: string;
+  dnsRecords?: DnsRecord[];
+  sslCertificates?: SslCertificate[];
 }): string {
   const side = WEB_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -191,9 +195,13 @@ export function siteContextView(d: {
         ? databasesPanel(d.account, d.databases ?? [], d.phpMyAdminUrl ?? "")
         : d.active === "files"
           ? filesPanel(d.account, d.ftpAccounts ?? [], d.fileManagerUrl ?? "")
-          : d.active === "panel"
-            ? accountSummary(d.account, d.sites.length)
-            : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
+          : d.active === "dns"
+            ? dnsPanel(d.account, d.dnsRecords ?? [])
+            : d.active === "ssl"
+              ? sslPanel(d.account, d.sslCertificates ?? [])
+              : d.active === "panel"
+                ? accountSummary(d.account, d.sites.length)
+                : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
 
   const body = `${topnav("sites")}
 <p class="crumb"><a href="/panel/sites">Sitios web</a> › <b>${esc(d.account.label)}</b></p>
@@ -264,6 +272,46 @@ function filesPanel(account: WebAccountView, ftp: FtpAccount[], fileManagerUrl: 
 <label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
 <label>Carpeta (opcional)</label><input name="homedir" type="text" placeholder="/public_html" style="width:320px">
 <div style="margin-top:12px"><button>Crear FTP</button></div></form></div>`;
+}
+
+function dnsPanel(account: WebAccountView, records: DnsRecord[]): string {
+  const rows = records.length
+    ? records
+        .map(
+          (r) =>
+            `<tr><td><span class="pill">${esc(r.type)}</span></td><td><code>${esc(r.name)}</code></td><td><code>${esc(r.value)}</code></td><td>${r.ttl}</td><td>${r.priority || "—"}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/sites/${account.id}/dns/${encodeURIComponent(r.id)}/delete" onsubmit="return confirm('¿Borrar registro?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="6" class="muted">Sin registros. Crea el primero abajo.</td></tr>`;
+  const opts = ["A", "AAAA", "CNAME", "MX", "TXT"].map((t) => `<option>${t}</option>`).join("");
+  return `<div class="card"><h2>Registros DNS (${records.length})</h2>
+<table><thead><tr><th>Tipo</th><th>Nombre</th><th>Valor</th><th>TTL</th><th>Prio</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear registro</h2>
+<form method="post" action="/panel/sites/${account.id}/dns">
+<label>Tipo</label><select name="type">${opts}</select>
+<label>Nombre</label><input name="name" type="text" placeholder="@ o subdominio" style="width:320px" required>
+<label>Valor</label><input name="value" type="text" placeholder="1.2.3.4 / destino" style="width:320px" required>
+<label>TTL</label><input name="ttl" type="number" value="3600" style="width:160px">
+<label>Prioridad (MX)</label><input name="priority" type="number" value="0" style="width:160px">
+<div style="margin-top:12px"><button>Crear registro</button></div></form></div>`;
+}
+
+function sslPanel(account: WebAccountView, certs: SslCertificate[]): string {
+  const rows = certs.length
+    ? certs
+        .map(
+          (c) =>
+            `<tr><td><code>${esc(c.domain)}</code></td><td>${c.active ? '<span class="pill">activo</span>' : "—"}</td><td class="muted">${esc(c.issuer)}</td><td class="muted">${esc(c.expiresAt || "—")}</td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin certificados. Emite el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Certificados SSL (${certs.length})</h2>
+<table><thead><tr><th>Dominio</th><th>Estado</th><th>Emisor</th><th>Expira</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Emitir certificado (AutoSSL)</h2>
+<form method="post" action="/panel/sites/${account.id}/ssl">
+<label>Dominio</label><input name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Emitir SSL</button></div></form></div>`;
 }
 
 function accountSummary(account: WebAccountView, nSites: number): string {

@@ -69,9 +69,47 @@ export interface FileOps {
   deleteFtpAccount(ctx: AgentContext, accountRef: string, username: string): Promise<void>;
 }
 
+export interface DnsRecord {
+  id: string;
+  type: string; // A | AAAA | CNAME | MX | TXT | …
+  name: string; // subdominio o "@"
+  value: string;
+  ttl: number;
+  priority: number; // relevante para MX (0 en el resto)
+}
+
+export interface NewDnsRecord {
+  type: string;
+  name: string;
+  value: string;
+  ttl?: number;
+  priority?: number;
+}
+
+/** Capacidad: editor de zona DNS de la cuenta. */
+export interface DnsOps {
+  listRecords(ctx: AgentContext, accountRef: string): Promise<DnsRecord[]>;
+  createRecord(ctx: AgentContext, accountRef: string, input: NewDnsRecord): Promise<DnsRecord>;
+  deleteRecord(ctx: AgentContext, accountRef: string, recordId: string): Promise<void>;
+}
+
+export interface SslCertificate {
+  domain: string;
+  active: boolean;
+  issuer: string;
+  expiresAt: string; // ISO o "" si no aplica
+}
+
+/** Capacidad: certificados TLS/SSL de la cuenta (AutoSSL). */
+export interface SslOps {
+  listCertificates(ctx: AgentContext, accountRef: string): Promise<SslCertificate[]>;
+  issueCertificate(ctx: AgentContext, accountRef: string, domain: string): Promise<SslCertificate>;
+}
+
 /**
  * Un ManagementDriver expone las capacidades que implementa (las demás quedan
- * `undefined`). Las capacidades `dns/ssl` llegan en slices 4-5.
+ * `undefined`). El loop de hosting compartido cierra con sites/databases/files/
+ * dns/ssl; lo demás (WordPress 1-click, Avanzado) son módulos posteriores.
  */
 export interface ManagementDriver {
   readonly id: string; // "agent:web"
@@ -79,6 +117,8 @@ export interface ManagementDriver {
   sites?: SiteOps;
   databases?: DatabaseOps;
   files?: FileOps;
+  dns?: DnsOps;
+  ssl?: SslOps;
 }
 
 /** Claves de capacidad conocidas (orden de slices del loop de hosting). */
@@ -109,6 +149,7 @@ export const WEB_SUBMODULES: WebSubmodule[] = [
   { key: "sites", label: "Sitios", cap: "sites", ready: true },
   { key: "databases", label: "Bases de datos", cap: "databases", ready: true },
   { key: "files", label: "Archivos", cap: "files", ready: true },
-  { key: "dns", label: "DNS", cap: "dns", ready: false },
+  { key: "dns", label: "DNS", cap: "dns", ready: true },
+  { key: "ssl", label: "SSL", cap: "ssl", ready: true },
   { key: "advanced", label: "Avanzado", ready: false },
 ];

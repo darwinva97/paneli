@@ -122,4 +122,30 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain('action="/panel/sites/r1/ftp"'); // crear FTP
     expect(h).toContain("Administrador de archivos"); // deep-link externo
   });
+
+  it("siteContextView en ?m=dns muestra registros y formulario", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "a", status: "active", externalRef: "a" },
+      active: "dns",
+      sites: [],
+      dnsRecords: [{ id: "x", type: "A", name: "@", value: "1.2.3.4", ttl: 3600, priority: 0 }],
+    });
+    expect(h).toContain("Registros DNS (1)");
+    expect(h).toContain("1.2.3.4");
+    expect(h).toContain('action="/panel/sites/r1/dns"');
+  });
+
+  it("siteContextView en ?m=ssl muestra certificados y formulario AutoSSL", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "a", status: "active", externalRef: "a" },
+      active: "ssl",
+      sites: [],
+      sslCertificates: [{ domain: "a.com", active: true, issuer: "LE", expiresAt: "" }],
+    });
+    expect(h).toContain("Certificados SSL (1)");
+    expect(h).toContain("a.com");
+    expect(h).toContain('action="/panel/sites/r1/ssl"');
+  });
 });

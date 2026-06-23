@@ -6,7 +6,8 @@
  */
 import { Hono } from "hono";
 import {
-  TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount, type AgentContext,
+  TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
+  type DnsRecord, type SslCertificate, type AgentContext,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
@@ -175,6 +176,8 @@ export function createApp(deps: AppDeps) {
     let phpMyAdminUrl = "";
     let ftpAccounts: FtpAccount[] = [];
     let fileManagerUrl = "";
+    let dnsRecords: DnsRecord[] = [];
+    let sslCertificates: SslCertificate[] = [];
     try {
       if (active === "sites" && mgr?.sites) sites = await mgr.sites.listSites(ctx, account.externalRef);
       if (active === "databases" && mgr?.databases) {
@@ -185,11 +188,16 @@ export function createApp(deps: AppDeps) {
         ftpAccounts = await mgr.files.listFtpAccounts(ctx, account.externalRef);
         fileManagerUrl = mgr.files.fileManagerUrl(ctx, account.externalRef);
       }
+      if (active === "dns" && mgr?.dns) dnsRecords = await mgr.dns.listRecords(ctx, account.externalRef);
+      if (active === "ssl" && mgr?.ssl) sslCertificates = await mgr.ssl.listCertificates(ctx, account.externalRef);
     } catch {
       // sin Nodo/agente todavía o error → contenido vacío
     }
     return c.html(
-      siteContextView({ brandName: brand(), account, active, sites, databases, phpMyAdminUrl, ftpAccounts, fileManagerUrl }),
+      siteContextView({
+        brandName: brand(), account, active, sites, databases, phpMyAdminUrl,
+        ftpAccounts, fileManagerUrl, dnsRecords, sslCertificates,
+      }),
     );
   });
 
@@ -300,6 +308,61 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/sites/${account.id}?m=files`);
+  });
+
+  // Crear registro DNS.
+  app.post("/panel/sites/:id/dns", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.dns;
+    const f = await c.req.parseBody();
+    const type = String(f["type"] ?? "").trim();
+    const name = String(f["name"] ?? "").trim();
+    const value = String(f["value"] ?? "").trim();
+    const ttl = Number(f["ttl"] ?? 3600) || 3600;
+    const priority = Number(f["priority"] ?? 0) || 0;
+    if (ops && type && name && value) {
+      try {
+        await ops.createRecord(account.agent ?? EMPTY_AGENT, account.externalRef, { type, name, value, ttl, priority });
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=dns`);
+  });
+
+  // Borrar registro DNS.
+  app.post("/panel/sites/:id/dns/:recordId/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.dns;
+    if (ops) {
+      try {
+        await ops.deleteRecord(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("recordId"));
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=dns`);
+  });
+
+  // Emitir certificado SSL (AutoSSL).
+  app.post("/panel/sites/:id/ssl", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.ssl;
+    const domain = String((await c.req.parseBody())["domain"] ?? "").trim();
+    if (ops && domain) {
+      try {
+        await ops.issueCertificate(account.agent ?? EMPTY_AGENT, account.externalRef, domain);
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=ssl`);
   });
 
   return app;

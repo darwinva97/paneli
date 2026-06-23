@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount } from "@paneli/core";
+import {
+  TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
+  type DnsRecord, type SslCertificate,
+} from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
 const tree = new TenantTree([
@@ -16,6 +19,8 @@ function makeApp(
   dbs: Record<string, Database[]> = {},
   ftp: Record<string, FtpAccount[]> = {},
 ) {
+  const dnsStore: Record<string, DnsRecord[]> = {};
+  const sslStore: Record<string, SslCertificate[]> = {};
   const mgr: ManagementDriver = {
     id: "demo:web",
     serviceType: "web",
@@ -58,6 +63,36 @@ function makeApp(
       },
       async deleteFtpAccount(_c, ref, username) {
         ftp[ref] = (ftp[ref] ?? []).filter((a) => a.username !== username);
+      },
+    },
+    dns: {
+      async listRecords(_c, ref) {
+        return dnsStore[ref] ?? [];
+      },
+      async createRecord(_c, ref, i) {
+        const rec: DnsRecord = {
+          id: `d${(dnsStore[ref]?.length ?? 0) + 1}`,
+          type: i.type,
+          name: i.name,
+          value: i.value,
+          ttl: i.ttl ?? 3600,
+          priority: i.priority ?? 0,
+        };
+        dnsStore[ref] = [...(dnsStore[ref] ?? []), rec];
+        return rec;
+      },
+      async deleteRecord(_c, ref, id) {
+        dnsStore[ref] = (dnsStore[ref] ?? []).filter((r) => r.id !== id);
+      },
+    },
+    ssl: {
+      async listCertificates(_c, ref) {
+        return sslStore[ref] ?? [];
+      },
+      async issueCertificate(_c, ref, domain) {
+        const cert: SslCertificate = { domain, active: true, issuer: "Demo CA", expiresAt: "" };
+        sslStore[ref] = [...(sslStore[ref] ?? []).filter((c) => c.domain !== domain), cert];
+        return cert;
       },
     },
   };
@@ -194,5 +229,27 @@ describe("control-plane / módulo Sitios web — Archivos/FTP (rutas)", () => {
     const res = await makeApp({}, {}, ftp).request("/panel/sites/r1/ftp/ftp_u/delete", form(""));
     expect(res.status).toBe(302);
     expect(ftp["acct"]).toEqual([]);
+  });
+});
+
+describe("control-plane / módulo Sitios web — DNS y SSL (rutas)", () => {
+  it("crear registro DNS y verlo al recargar (?m=dns)", async () => {
+    const app = makeApp({});
+    const create = await app.request("/panel/sites/r1/dns", form("type=A&name=@&value=1.2.3.4&ttl=3600&priority=0"));
+    expect(create.status).toBe(302);
+    expect(create.headers.get("location")).toBe("/panel/sites/r1?m=dns");
+    const html = await (await app.request("/panel/sites/r1?m=dns")).text();
+    expect(html).toContain("Registros DNS (1)");
+    expect(html).toContain("1.2.3.4");
+  });
+
+  it("emitir SSL y verlo al recargar (?m=ssl)", async () => {
+    const app = makeApp({});
+    const issue = await app.request("/panel/sites/r1/ssl", form("domain=midominio.com"));
+    expect(issue.status).toBe(302);
+    expect(issue.headers.get("location")).toBe("/panel/sites/r1?m=ssl");
+    const html = await (await app.request("/panel/sites/r1?m=ssl")).text();
+    expect(html).toContain("Certificados SSL (1)");
+    expect(html).toContain("midominio.com");
   });
 });
