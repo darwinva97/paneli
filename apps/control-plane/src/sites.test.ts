@@ -83,4 +83,23 @@ describe("control-plane / módulo Sitios web (rutas)", () => {
     const res = await makeApp({}).request("/panel/sites/nope");
     expect(res.status).toBe(404);
   });
+
+  it("POST /panel/sites/sample crea la cuenta de ejemplo y redirige al índice", async () => {
+    let called: [string, string] | null = null;
+    const app = createApp({
+      version: "test",
+      getTree: async () => tree,
+      getActor: () => ({ userId: "u", tenantId: "owner", role: "owner_admin" }),
+      getSessionActor: async () => ({ userId: "u", tenantId: "owner", role: "owner_admin" }),
+      repo: { async listSubscriptions() { return []; } },
+      ensureSampleWebAccount: async (t, u) => {
+        called = [t, u];
+        return "r-new";
+      },
+    });
+    const res = await app.request("/panel/sites/sample", form(""));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/panel/sites");
+    expect(called).toEqual(["owner", "u"]);
+  });
 });

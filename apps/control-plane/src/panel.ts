@@ -152,11 +152,18 @@ export function sitesIndexView(d: {
         )
         .join("")
     : `<tr><td colspan="2" class="muted">No hay cuentas de hosting en tu alcance todavía.</td></tr>`;
+  const starter =
+    d.accounts.length === 0
+      ? `<div class="card"><h2>Empieza aquí</h2>
+<p class="muted">Crea una cuenta de hosting de ejemplo para explorar el panel (sin Nodo real todavía).</p>
+<form method="post" action="/panel/sites/sample"><button>Crear cuenta de ejemplo</button></form></div>`
+      : "";
   const body = `${topnav("sites")}
 <h1>Sitios web</h1>
 <p class="muted">Cuentas de hosting que puedes administrar. Entra a una para gestionar sus sitios.</p>
 <div class="card"><h2>Todas las cuentas (${d.accounts.length})</h2>
-<table><thead><tr><th>Cuenta</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+<table><thead><tr><th>Cuenta</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+${starter}`;
   return layout("Sitios web", d.brandName, body);
 }
 

@@ -182,6 +182,34 @@ export async function getWebResource(
   };
 }
 
+/** Garantiza una cuenta de hosting `web` de ejemplo bajo el tenant (idempotente):
+ *  si ya hay un recurso web en el alcance, lo devuelve; si no, crea un plan
+ *  starter + suscripción + recurso. Onboarding para explorar el panel sin Nodo
+ *  real (demoSiteOps). Escalón hacia el alta real (docs/08). */
+export async function ensureSampleWebAccount(db: Db, tenantId: string, userId: string): Promise<string> {
+  const existing = await listWebResources(db, [tenantId]);
+  if (existing[0]) return existing[0].id;
+  const [plan] = await db
+    .insert(plans)
+    .values({ tenantId, name: "Starter (ejemplo)", price: "0" })
+    .returning({ id: plans.id });
+  const [sub] = await db
+    .insert(subscriptions)
+    .values({ tenantId, customerId: userId, planId: plan!.id, status: "active" })
+    .returning({ id: subscriptions.id });
+  const [res] = await db
+    .insert(resources)
+    .values({
+      subscriptionId: sub!.id,
+      serviceType: "web",
+      driver: "agent:web",
+      status: "active",
+      externalRef: `sample-${tenantId.slice(0, 8)}`,
+    })
+    .returning({ id: resources.id });
+  return res!.id;
+}
+
 // ── Datos demo para el panel (jerarquía owner → reseller → clientes) ──────────
 export const DEMO = {
   owner: "10000000-0000-0000-0000-000000000000",

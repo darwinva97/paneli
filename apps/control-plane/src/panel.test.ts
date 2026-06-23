@@ -54,9 +54,10 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain("demo-acct");
   });
 
-  it("sitesIndexView con alcance vacío muestra el estado vacío", () => {
+  it("sitesIndexView con alcance vacío muestra el estado vacío y el botón de ejemplo", () => {
     const h = sitesIndexView({ brandName: "Paneli", role: "owner_admin", tenantId: "t1", accounts: [] });
     expect(h).toContain("No hay cuentas de hosting");
+    expect(h).toContain('action="/panel/sites/sample"');
   });
 
   it("siteContextView muestra el sidebar contextual y la pestaña Sitios funcional", () => {

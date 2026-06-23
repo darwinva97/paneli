@@ -51,6 +51,8 @@ export interface AppDeps {
   getSessionActor?: (req: Request) => Promise<Actor | null>;
   /** Elige el SiteOps para una cuenta (agente real si tiene Nodo, demo si no). */
   resolveSiteOps?: (account: WebAccountCtx) => SiteOps;
+  /** Crea (idempotente) una cuenta de hosting de ejemplo bajo el tenant. */
+  ensureSampleWebAccount?: (tenantId: string, userId: string) => Promise<string>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -142,6 +144,20 @@ export function createApp(deps: AppDeps) {
       // DB vacía / tenant inválido → índice vacío
     }
     return c.html(sitesIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+  });
+
+  // Onboarding: crea una cuenta de hosting de ejemplo bajo el tenant del actor.
+  app.post("/panel/sites/sample", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (deps.ensureSampleWebAccount) {
+      try {
+        await deps.ensureSampleWebAccount(actor.tenantId, actor.userId);
+      } catch {
+        // si falla, vuelve al índice (sin cuenta nueva)
+      }
+    }
+    return c.redirect("/panel/sites");
   });
 
   // Nivel 3: contexto del recurso (submódulo activo vía ?m=).

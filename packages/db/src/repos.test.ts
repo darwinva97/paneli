@@ -13,7 +13,7 @@ import {
 import {
   subscriptionsRepo, listTenants, loadPlanWithEntitlements, createSubscription,
   saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
-  listWebResources, getWebResource,
+  listWebResources, getWebResource, ensureSampleWebAccount,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -161,5 +161,14 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     const other = "99999999-9999-9999-9999-999999999999";
     expect(await getWebResource(db, list[0]!.id, [other])).toBeNull();
     expect(await listWebResources(db, [other])).toEqual([]);
+  });
+
+  it("ensureSampleWebAccount es idempotente (no duplica si ya hay cuenta web)", async () => {
+    const before = await listWebResources(db, [A.tenant]);
+    expect(before.length).toBeGreaterThan(0);
+    const id = await ensureSampleWebAccount(db, A.tenant, "altu");
+    const after = await listWebResources(db, [A.tenant]);
+    expect(after).toHaveLength(before.length); // no creó una nueva
+    expect(before.map((r) => r.id)).toContain(id);
   });
 });

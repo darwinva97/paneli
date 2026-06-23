@@ -5,6 +5,7 @@
  */
 import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
+  ensureSampleWebAccount,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebSiteOps, demoSiteOps } from "@paneli/drivers";
@@ -40,6 +41,7 @@ export default {
       getTree: async () => new TenantTree(await listTenants(db)),
       repo: subscriptionsRepo(db),
       resolveSiteOps: (account) => (account.agent ? agentWebSiteOps() : demoOps),
+      ensureSampleWebAccount: (tenantId, userId) => ensureSampleWebAccount(db, tenantId, userId),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });
