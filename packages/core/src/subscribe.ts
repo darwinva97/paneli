@@ -53,6 +53,8 @@ export interface SubscribeResult {
   status: string;
   invoiceId: string;
   resources: ProvisionedResource[];
+  /** URL de pago si la pasarela redirige (p. ej. MercadoPago). */
+  redirectUrl?: string;
 }
 
 export async function subscribeAndProvision(deps: SubscribeDeps, input: SubscribeInput): Promise<SubscribeResult> {
@@ -82,9 +84,16 @@ export async function subscribeAndProvision(deps: SubscribeDeps, input: Subscrib
     invoiceId: inv.id,
   });
 
-  // Pago no inmediato (p. ej. `manual`): el alta queda pendiente hasta confirmar.
+  // Pago no inmediato (manual o redirección tipo MercadoPago): el alta queda
+  // pendiente hasta que el webhook confirme. Si hay URL de pago, se devuelve.
   if (charge.status !== "paid") {
-    return { subscriptionId: sub.id, status: "pending", invoiceId: inv.id, resources: [] };
+    return {
+      subscriptionId: sub.id,
+      status: "pending",
+      invoiceId: inv.id,
+      resources: [],
+      ...(charge.redirectUrl ? { redirectUrl: charge.redirectUrl } : {}),
+    };
   }
 
   const next = transition("pending", "activate"); // → active, effect provision

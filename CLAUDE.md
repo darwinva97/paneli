@@ -78,12 +78,16 @@ pnpm --filter @paneli/db db:push      # aplica el schema (necesita DATABASE_URL)
 pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
 ```
 
-## Despliegue (target elegido)
+## Despliegue (EN VIVO)
 
-- **DB**: **Neon** (Postgres serverless) → adaptador `createNeonDb` (HTTP, sirve en
+- **Worker**: `https://paneli-control-plane.darwin-sva-97.workers.dev` (`/health` 200,
+  Worker→Neon verificado). Redeploy: `gh workflow run deploy.yml`
+  (`.github/workflows/deploy.yml` = drizzle-kit push a Neon + wrangler deploy + secret).
+  Secrets en GitHub: `NEON_DATABASE_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- **DB**: **Neon** (project `paneli`) → adaptador `createNeonDb` (HTTP, sirve en
   Workers). `createPostgresDb` (node-postgres/TCP) para VPS/Node/CI.
 - **Runtime**: **Cloudflare Workers** → `apps/control-plane/src/worker.ts` +
-  `wrangler.jsonc`. Secret: `wrangler secret put DATABASE_URL`.
+  `wrangler.jsonc`. `sideEffects:false` en libs para que esbuild deje `pg` fuera.
 - **Object storage**: **Cloudflare R2** (S3-compatible) para el puerto Blob
   (backups/exports) y para ofrecer `object-storage` a clientes. Se añade como
   binding R2 en wrangler cuando entren los backups (no bloquea el primer deploy).
@@ -119,10 +123,12 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   alta end-to-end pura con deps inyectadas — plan→suscripción→factura→cobro→activa
   →plan provisioning→executePlan→persiste). `@paneli/db` repos del alta
   (loadPlan/createSubscription/createInvoice/createResources…) + **test de
-  integración del alta completa contra Postgres**. **Pendiente Fase 3:** ruta HTTP
-  de alta en control-plane (wire real), drivers `agent:email/db/dns` + MercadoPago,
-  builder de planes en API.
-- ⏭️ Auth real (better-auth) + entrypoint del runtime + panel (UI).
+  integración del alta completa contra Postgres**. Gateways `manual` +
+  **`mercadopago`** (Checkout Pro: charge→preferencia+`redirectUrl`,
+  parseWebhook→paid/failed). `agent:web`. **DESPLEGADO en CF Workers + Neon.**
+  **Pendiente:** ruta HTTP de alta + webhook MercadoPago en control-plane, drivers
+  `agent:email/db/dns`, builder de planes en API.
+- ⏭️ Auth real (better-auth) + panel (UI).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

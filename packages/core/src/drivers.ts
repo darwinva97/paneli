@@ -76,6 +76,8 @@ export interface AppDriver {
 export interface ChargeResult {
   txnId: string;
   status: "paid" | "pending" | "failed";
+  /** URL de pago para pasarelas con redirección (MercadoPago/PayPal Checkout). */
+  redirectUrl?: string;
 }
 
 export interface Gateway {
