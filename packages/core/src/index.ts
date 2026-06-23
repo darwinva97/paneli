@@ -4,3 +4,4 @@ export * from "./entitlements";
 export * from "./ports";
 export * from "./drivers";
 export * from "./placement";
+export * from "./tenancy";

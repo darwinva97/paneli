@@ -77,8 +77,14 @@ pnpm --filter @paneli/db db:generate   # migraciones Drizzle (necesita DATABASE_
 
 - ✅ Fase 0 — modelo (docs 01-07).
 - ✅ Fase 1 — cimientos: `packages/core` + `packages/db` (CI verde).
-- 🚧 En curso — tests del dominio + `placement` (scheduler) con TDD.
-- ⏭️ Fase 2 — tenancy + auth multi-tenant (better-auth) + scoping por `tenantId`.
+- ✅ Metodología — CLAUDE.md vivo + Vitest + CI (typecheck + tests).
+- ✅ Dominio con tests (CI verde): `entitlements`, `service-types`, `placement`
+  (scheduler), `tenancy` (árbol de tenants + scoping `canAccess`/`subtree`).
+- 🚧 Fase 2 — falta la capa de app: `apps/control-plane` (Hono) con auth
+  multi-tenant (better-auth) y middleware de scoping que use `TenantTree`, sobre
+  `packages/db`. Pendiente: adaptador de Database (puerto) Postgres/Neon.
+- ⏭️ Fase 3 — comercial + provisioning (planes, suscripciones, scheduler→drivers,
+  billing `manual`+MercadoPago).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).
