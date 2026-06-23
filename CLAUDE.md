@@ -71,9 +71,17 @@ independientes (qué tipos / cuánto / comercial).
 ```
 pnpm install
 pnpm -r typecheck            # tsc --noEmit por paquete
-pnpm test                    # vitest run (raíz, sobre packages/**/*.test.ts)
-pnpm --filter @paneli/db db:generate   # migraciones Drizzle (necesita DATABASE_URL)
+pnpm test                    # vitest run (packages/** y apps/**/*.test.ts)
+pnpm --filter @paneli/db db:push      # aplica el schema (necesita DATABASE_URL)
+pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
 ```
+
+## Tests
+
+- **Unit**: puro/in-memory (incl. `app.request()` de Hono). Corren siempre.
+- **Integración (e2e de datos)**: contra Postgres real; `describe.skipIf(!DATABASE_URL)`
+  → se omiten si no hay DB. En CI hay un servicio `postgres:16` + `drizzle-kit push`,
+  así el scoping se valida contra una BD real.
 
 ## Estado actual
 
@@ -82,11 +90,11 @@ pnpm --filter @paneli/db db:generate   # migraciones Drizzle (necesita DATABASE_
 - ✅ Metodología — CLAUDE.md vivo + Vitest + CI (typecheck + tests).
 - ✅ Dominio con tests (CI verde): `entitlements`, `service-types`, `placement`
   (scheduler), `tenancy` (árbol de tenants + scoping `canAccess`/`subtree`).
-- 🚧 Fase 2 — `apps/control-plane` (Hono) con **scoping multi-tenant** (TenantTree
-  vía `assertAccess`/`scopeTenantIds`), app factory con DI, tests HTTP en memoria
-  (`app.request()`). Adaptador Postgres del puerto Database en `@paneli/db`
-  (`createPostgresDb`). **Pendiente:** auth real better-auth + wiring DB +
-  test de integración contra Postgres en CI.
+- ✅ Fase 2 (núcleo) — scoping multi-tenant verificado **e2e**: `apps/control-plane`
+  (Hono) con `assertAccess`/`scopeTenantIds` (tests HTTP), `@paneli/db`
+  `createPostgresDb` + `subscriptionsRepo`, y test de **integración contra Postgres
+  real** en CI (48 tests verdes). **Pendiente Fase 2:** auth real better-auth
+  (sesión → Actor) + wiring del entrypoint (DB + árbol desde DB).
 - ⏭️ Fase 3 — comercial + provisioning (planes, suscripciones, scheduler→drivers,
   billing `manual`+MercadoPago).
 
