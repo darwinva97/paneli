@@ -13,6 +13,7 @@ import {
 import {
   subscriptionsRepo, listTenants, loadPlanWithEntitlements, createSubscription,
   saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
+  listWebResources, getWebResource,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -145,5 +146,20 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     const webRes = rs.find((r) => r.serviceType === "web");
     expect(webRes?.nodeId).toBe(A.node);
     expect(webRes?.externalRef).toBe("web-ext");
+  });
+
+  it("listWebResources/getWebResource exponen el recurso web con scoping (docs/08)", async () => {
+    const list = await listWebResources(db, [A.tenant]);
+    expect(list).toHaveLength(1);
+    expect(list[0]?.label).toBe("web-ext");
+
+    const got = await getWebResource(db, list[0]!.id, [A.tenant]);
+    expect(got?.externalRef).toBe("web-ext");
+    expect(got?.agent).toBeNull(); // el nodo de prueba no tiene agentUrl/token
+
+    // Fuera de alcance → null.
+    const other = "99999999-9999-9999-9999-999999999999";
+    expect(await getWebResource(db, list[0]!.id, [other])).toBeNull();
+    expect(await listWebResources(db, [other])).toEqual([]);
   });
 });

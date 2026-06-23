@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loginView, dashboardView, roleLabel } from "./panel";
+import { loginView, dashboardView, roleLabel, sitesIndexView, siteContextView } from "./panel";
 
 describe("panel — vistas", () => {
   it("loginView tiene el formulario de email/contraseña", () => {
@@ -38,5 +38,57 @@ describe("panel — vistas", () => {
   it("roleLabel traduce los roles", () => {
     expect(roleLabel("owner_admin")).toContain("Owner");
     expect(roleLabel("reseller_admin")).toBe("Reseller");
+  });
+});
+
+describe("panel — módulo Sitios web (vistas)", () => {
+  it("sitesIndexView lista las cuentas y enlaza al detalle", () => {
+    const h = sitesIndexView({
+      brandName: "Paneli",
+      role: "owner_admin",
+      tenantId: "t1",
+      accounts: [{ id: "r1", label: "demo-acct", status: "active" }],
+    });
+    expect(h).toContain("Sitios web");
+    expect(h).toContain('href="/panel/sites/r1"');
+    expect(h).toContain("demo-acct");
+  });
+
+  it("sitesIndexView con alcance vacío muestra el estado vacío", () => {
+    const h = sitesIndexView({ brandName: "Paneli", role: "owner_admin", tenantId: "t1", accounts: [] });
+    expect(h).toContain("No hay cuentas de hosting");
+  });
+
+  it("siteContextView muestra el sidebar contextual y la pestaña Sitios funcional", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "demo-acct", status: "active", externalRef: "demo-acct" },
+      active: "sites",
+      sites: [{ id: "s1", domain: "ejemplo.com", kind: "wordpress", ssl: true }],
+    });
+    expect(h).toContain("Bases de datos"); // submódulo en el sidebar contextual
+    expect(h).toContain("ejemplo.com");
+    expect(h).toContain('action="/panel/sites/r1/sites"'); // formulario de crear sitio
+  });
+
+  it("siteContextView marca submódulos no listos como 'pronto'", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "x", status: "active", externalRef: "x" },
+      active: "panel",
+      sites: [],
+    });
+    expect(h).toContain("pronto");
+  });
+
+  it("siteContextView escapa el dominio (no inyecta HTML)", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "x", status: "active", externalRef: "x" },
+      active: "sites",
+      sites: [{ id: "s1", domain: "<script>x" }],
+    });
+    expect(h).not.toContain("<script>x");
+    expect(h).toContain("&lt;script&gt;x");
   });
 });

@@ -5,3 +5,5 @@ export * from "./gateways/manual";
 export * from "./gateways/mercadopago";
 export * from "./agent/client";
 export * from "./services/web";
+export * from "./services/web-sites";
+export * from "./services/web-sites-demo";

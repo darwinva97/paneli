@@ -9,6 +9,7 @@
   "dependencies": {
     "@paneli/core": "workspace:*",
     "@paneli/db": "workspace:*",
+    "@paneli/drivers": "workspace:*",
     "better-auth": "^1.2.0",
     "hono": "^4.6.0"
   },

@@ -103,9 +103,25 @@ Bezenti migran como Subscriptions/Resources del tenant Bezenti.
 **Consecuencia:** La migración (Fase 3+) importa Bezenti como owner tenant. El
 branding del owner (panel.bezenti.com, logo) es su `Brand`.
 
+## D-012 — Operaciones de gestión = 4ª familia de driver (`ManagementDriver`)
+**Contexto:** El panel de cliente (clase cPanel/hPanel; ver `docs/08`) exige
+**operar dentro** de un Recurso ya activo (crear sitios, BD, DNS, archivos, SSL).
+El modelo de drivers solo cubría el ciclo de vida (provision/deprovision).
+**Decisión:** Añadir una familia **`ManagementDriver`**, descompuesta en
+capacidades opcionales por concern (`SiteOps`, `FileOps`, `DatabaseOps`, `DnsOps`,
+`SslOps`). Un driver implementa el subconjunto que soporta; la UI hace
+**divulgación progresiva** según las capacidades del Recurso. Las **herramientas
+especializadas** (gestor de archivos, phpMyAdmin) se entregan como **deep-link a
+app externa**, no se reimplementan dentro del panel. El **loop de hosting
+compartido** se construye por slices: Sitios → BD → Archivos → DNS → SSL.
+**Consecuencia:** El core gana `management.ts` (puertos puros); `agent:web` gana
+implementación de `SiteOps`. No rompe el modelo existente: es aditivo.
+
 ---
 
 ### Decisiones pendientes (por resolver)
 - **DP-B** Cómo medir ancho de banda (¿se factura/limita?).
 - **DP-C** Modelo de fee para resellers BYO (por reseller / por cliente / %).
 - **DP-D** ¿Se ofrece `container`/Docker? (define si hace falta runtime nuevo).
+- **DP-E** ¿Persistir cada "sitio" como sub-Recurso en DB, o solo tras `SiteOps`
+  contra el agente? (afecta métricas/facturación por sitio).

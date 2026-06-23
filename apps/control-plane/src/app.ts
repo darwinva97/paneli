@@ -5,19 +5,36 @@
  * se hace en el entrypoint del runtime (Fase 2/3).
  */
 import { Hono } from "hono";
-import { TenantTree } from "@paneli/core";
+import { TenantTree, type SiteOps, type Website, type AgentContext } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
-import { loginView, dashboardView, layout } from "./panel";
+import { loginView, dashboardView, sitesIndexView, siteContextView, layout } from "./panel";
 
 export interface SubscriptionRow {
   id: string;
   tenantId: string;
 }
 
+/** Cuenta de hosting (`web` Resource) listada en el módulo Sitios web. */
+export interface WebAccount {
+  id: string;
+  label: string;
+  status: string;
+}
+
+/** Cuenta + contexto para operar (externalRef + agente del Nodo, si lo tiene). */
+export interface WebAccountCtx extends WebAccount {
+  externalRef: string;
+  agent: AgentContext | null;
+}
+
 /** Repositorio de datos (lo implementa el adaptador Postgres en el wiring real). */
 export interface Repo {
   listSubscriptions(tenantIds: string[]): Promise<SubscriptionRow[]>;
+  /** Recursos `web` del alcance (módulo Sitios web). */
+  listWebResources?(tenantIds: string[]): Promise<WebAccount[]>;
+  /** Un recurso `web` por id, acotado al alcance (null si fuera de alcance). */
+  getWebResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
 }
 
 export interface AppDeps {
@@ -32,7 +49,11 @@ export interface AppDeps {
   seedDemo?: () => Promise<boolean>;
   /** Actor derivado de la sesión (better-auth → membresía). */
   getSessionActor?: (req: Request) => Promise<Actor | null>;
+  /** Elige el SiteOps para una cuenta (agente real si tiene Nodo, demo si no). */
+  resolveSiteOps?: (account: WebAccountCtx) => SiteOps;
 }
+
+const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
 
 export function createApp(deps: AppDeps) {
   const app = new Hono();
@@ -96,6 +117,78 @@ export function createApp(deps: AppDeps) {
         subscriptions,
       }),
     );
+  });
+
+  // ── Módulo "Sitios web" (panel de cliente; docs/08, D-012) ──────────────────
+  const actorOf = async (req: Request): Promise<Actor | null> =>
+    deps.getSessionActor ? await deps.getSessionActor(req) : deps.getActor(req);
+  const accountInScope = async (req: Request, id: string): Promise<WebAccountCtx | null> => {
+    const actor = await actorOf(req);
+    if (!actor || !deps.repo.getWebResource) return null;
+    const tree = await deps.getTree();
+    return deps.repo.getWebResource(id, tree.subtree(actor.tenantId));
+  };
+
+  // Nivel 2: índice — cuentas de hosting del alcance.
+  app.get("/panel/sites", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!deps.repo.listWebResources) return c.notFound();
+    const tree = await deps.getTree();
+    let accounts: WebAccount[] = [];
+    try {
+      accounts = await deps.repo.listWebResources(tree.subtree(actor.tenantId));
+    } catch {
+      // DB vacía / tenant inválido → índice vacío
+    }
+    return c.html(sitesIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+  });
+
+  // Nivel 3: contexto del recurso (submódulo activo vía ?m=).
+  app.get("/panel/sites/:id", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const active = c.req.query("m") ?? "sites";
+    let sites: Website[] = [];
+    if (active === "sites" && deps.resolveSiteOps) {
+      try {
+        sites = await deps.resolveSiteOps(account).listSites(account.agent ?? EMPTY_AGENT, account.externalRef);
+      } catch {
+        // sin Nodo/agente asignado todavía → lista vacía
+      }
+    }
+    return c.html(siteContextView({ brandName: brand(), account, active, sites }));
+  });
+
+  // Crear sitio dentro de la cuenta.
+  app.post("/panel/sites/:id/sites", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account || !deps.resolveSiteOps) return c.notFound();
+    const form = await c.req.parseBody();
+    const domain = String(form["domain"] ?? "").trim();
+    if (domain) {
+      try {
+        await deps.resolveSiteOps(account).createSite(account.agent ?? EMPTY_AGENT, account.externalRef, { domain });
+      } catch {
+        // error del agente → se refleja al recargar (sin sitio nuevo)
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}`);
+  });
+
+  // Borrar sitio.
+  app.post("/panel/sites/:id/sites/:siteId/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account || !deps.resolveSiteOps) return c.notFound();
+    try {
+      await deps.resolveSiteOps(account).deleteSite(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("siteId"));
+    } catch {
+      // error del agente → la lista no cambia
+    }
+    return c.redirect(`/panel/sites/${account.id}`);
   });
 
   return app;

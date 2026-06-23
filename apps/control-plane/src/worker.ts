@@ -7,6 +7,7 @@ import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
+import { agentWebSiteOps, demoSiteOps } from "@paneli/drivers";
 import { createApp } from "./app";
 import { actorFromHeaders } from "./context";
 import { createAuth } from "./auth";
@@ -16,6 +17,12 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
 }
+
+// SiteOps demo (in-memory, por isolate) para cuentas sin Nodo real asignado:
+// hace clickeable el módulo Sitios web en vivo mientras no hay agente (docs/08).
+const demoOps = demoSiteOps({
+  "demo-acct": [{ id: "demo-1", domain: "ejemplo.com", kind: "wordpress", ssl: true }],
+});
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -32,6 +39,7 @@ export default {
       getActor: (r) => actorFromHeaders(r.headers),
       getTree: async () => new TenantTree(await listTenants(db)),
       repo: subscriptionsRepo(db),
+      resolveSiteOps: (account) => (account.agent ? agentWebSiteOps() : demoOps),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

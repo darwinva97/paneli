@@ -3,13 +3,14 @@
  * (TenantTree.subtree) y el repo acota la query. El control plane consume esto
  * como su puerto `Repo` (compatibilidad estructural, sin acoplar db→control-plane).
  */
-import { inArray, eq } from "drizzle-orm";
+import { inArray, eq, and } from "drizzle-orm";
 import type {
   LoadedPlan, ServiceTypeKey, Limits, EffectiveEntitlements, ProvisionedResource,
 } from "@paneli/core";
 import type { Db } from "./client";
 import {
-  subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements, invoices, resources,
+  subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements,
+  invoices, resources, nodes,
 } from "./schema";
 
 // ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
@@ -120,6 +121,67 @@ export async function createResources(
   );
 }
 
+// ── Recursos `web` para el módulo Sitios web (panel de cliente; docs/08) ──────
+
+/** Cuentas de hosting (`web`) del alcance: recursos cuya suscripción pertenece a
+ *  un tenant del subárbol. Mismo criterio de scoping que las suscripciones. */
+export async function listWebResources(
+  db: Db,
+  tenantIds: string[],
+): Promise<{ id: string; label: string; status: string }[]> {
+  if (tenantIds.length === 0) return [];
+  const rows = await db
+    .select({ id: resources.id, externalRef: resources.externalRef, status: resources.status })
+    .from(resources)
+    .innerJoin(subscriptions, eq(resources.subscriptionId, subscriptions.id))
+    .where(and(eq(resources.serviceType, "web"), inArray(subscriptions.tenantId, tenantIds)));
+  return rows.map((r) => ({ id: r.id, label: r.externalRef ?? r.id.slice(0, 8), status: r.status }));
+}
+
+/** Un recurso `web` por id, acotado al alcance, con el contexto del agente del
+ *  Nodo (si lo tiene asignado). Devuelve null si está fuera de alcance. */
+export async function getWebResource(
+  db: Db,
+  resourceId: string,
+  tenantIds: string[],
+): Promise<{
+  id: string;
+  label: string;
+  status: string;
+  externalRef: string;
+  agent: { agentUrl: string; agentToken: string } | null;
+} | null> {
+  if (tenantIds.length === 0) return null;
+  const [r] = await db
+    .select({
+      id: resources.id,
+      externalRef: resources.externalRef,
+      status: resources.status,
+      agentUrl: nodes.agentUrl,
+      agentToken: nodes.agentToken,
+    })
+    .from(resources)
+    .innerJoin(subscriptions, eq(resources.subscriptionId, subscriptions.id))
+    .leftJoin(nodes, eq(resources.nodeId, nodes.id))
+    .where(
+      and(
+        eq(resources.id, resourceId),
+        eq(resources.serviceType, "web"),
+        inArray(subscriptions.tenantId, tenantIds),
+      ),
+    )
+    .limit(1);
+  if (!r) return null;
+  const agent = r.agentUrl && r.agentToken ? { agentUrl: r.agentUrl, agentToken: r.agentToken } : null;
+  return {
+    id: r.id,
+    label: r.externalRef ?? r.id.slice(0, 8),
+    status: r.status,
+    externalRef: r.externalRef ?? "",
+    agent,
+  };
+}
+
 // ── Datos demo para el panel (jerarquía owner → reseller → clientes) ──────────
 export const DEMO = {
   owner: "10000000-0000-0000-0000-000000000000",
@@ -144,11 +206,22 @@ export async function seedDemo(db: Db): Promise<boolean> {
     { id: DEMO.reseller, parentId: DEMO.owner, kind: "reseller", name: "Reseller Uno" },
   ]);
   await db.insert(plans).values({ id: DEMO.plan, tenantId: DEMO.owner, name: "Negocio", price: "49" });
-  await db.insert(subscriptions).values([
-    { tenantId: DEMO.owner, customerId: "demo-a", planId: DEMO.plan, status: "active" },
-    { tenantId: DEMO.owner, customerId: "demo-b", planId: DEMO.plan, status: "active" },
-    { tenantId: DEMO.reseller, customerId: "demo-c", planId: DEMO.plan, status: "active" },
-  ]);
+  const subs = await db
+    .insert(subscriptions)
+    .values([
+      { tenantId: DEMO.owner, customerId: "demo-a", planId: DEMO.plan, status: "active" },
+      { tenantId: DEMO.owner, customerId: "demo-b", planId: DEMO.plan, status: "active" },
+      { tenantId: DEMO.reseller, customerId: "demo-c", planId: DEMO.plan, status: "active" },
+    ])
+    .returning({ id: subscriptions.id });
+  // Una cuenta de hosting `web` demo (sin Nodo → en vivo el panel usa demoSiteOps).
+  await db.insert(resources).values({
+    subscriptionId: subs[0]!.id,
+    serviceType: "web",
+    driver: "agent:web",
+    status: "active",
+    externalRef: "demo-acct",
+  });
   return true;
 }
 
@@ -162,5 +235,7 @@ export function subscriptionsRepo(db: Db) {
         .where(inArray(subscriptions.tenantId, tenantIds));
       return rows;
     },
+    listWebResources: (tenantIds: string[]) => listWebResources(db, tenantIds),
+    getWebResource: (resourceId: string, tenantIds: string[]) => getWebResource(db, resourceId, tenantIds),
   };
 }

@@ -4,9 +4,17 @@
  * real pendiente). HTML con estilos inline para un solo deploy en el Worker.
  */
 
+import { WEB_SUBMODULES, type Website } from "@paneli/core";
+
 export interface PanelActor {
   role: string;
   tenantId: string;
+}
+
+/** Escapa texto derivado de usuario (dominios, labels) para inyectarlo en HTML. */
+export function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;");
 }
 
 export interface DashboardData {
@@ -36,7 +44,15 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #e5e7eb}th{color:#
 code{font-family:ui-monospace,monospace;font-size:12px;color:#374151}.muted{color:#6b7280;font-size:13px}
 .pill{display:inline-block;background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;border-radius:999px;padding:1px 8px;font-size:12px}
 input,select,button{font:inherit;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px}
-button{background:#2563eb;color:#fff;border:none;cursor:pointer}label{display:block;font-size:13px;margin:10px 0 4px;color:#374151}`;
+button{background:#2563eb;color:#fff;border:none;cursor:pointer}label{display:block;font-size:13px;margin:10px 0 4px;color:#374151}
+button.danger{background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:4px 10px;font-size:12px}
+.topnav{display:flex;gap:4px;margin:0 0 18px}.topnav a{color:#374151;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:14px}
+.topnav a.on{background:#0b1b34;color:#fff}.topnav a:hover{background:#eef2ff}
+.ctx{display:flex;gap:18px;align-items:flex-start}.side{flex:0 0 200px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:8px}
+.side .sm{display:block;padding:8px 10px;border-radius:8px;color:#374151;text-decoration:none;font-size:14px}
+.side a.sm:hover{background:#eef2ff}.side .sm.active{background:#eff6ff;color:#2563eb;font-weight:600}
+.side .sm.muted{color:#9ca3af}.soon{font-size:10px;background:#f3f4f6;color:#6b7280;border-radius:6px;padding:0 5px;margin-left:4px}
+.content{flex:1;min-width:0}.crumb{font-size:13px;color:#6b7280;margin:0 0 12px}.crumb a{color:#2563eb;text-decoration:none}`;
 
 export function layout(title: string, brand: string, body: string): string {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — ${brand}</title><style>${STYLE}</style></head><body><header><span class="brand">${brand}</span><span class="muted" style="color:#cbd5e1">${title}</span></header><main>${body}</main></body></html>`;
@@ -99,4 +115,100 @@ export function dashboardView(d: DashboardData): string {
 <div class="card"><h2>Clientes / suscripciones (${d.subscriptions.length})</h2>
 <table><thead><tr><th>Suscripción</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table></div>`;
   return layout("Panel", d.brandName, body);
+}
+
+// ── Módulo "Sitios web" (loop de hosting compartido; docs/08) ──────────────────
+
+/** Nav principal (sidebar raíz liviano). `active` = clave del módulo actual. */
+function topnav(active: string): string {
+  const items: [string, string, string][] = [
+    ["home", "Inicio", "/panel"],
+    ["sites", "Sitios web", "/panel/sites"],
+  ];
+  return `<nav class="topnav">${items
+    .map(([k, l, h]) => `<a href="${h}"${k === active ? ' class="on"' : ""}>${l}</a>`)
+    .join("")}</nav>`;
+}
+
+export interface WebAccountView {
+  id: string;
+  label: string;
+  status: string;
+  externalRef?: string;
+}
+
+/** Nivel 2: índice del módulo — cuentas de hosting del alcance. */
+export function sitesIndexView(d: {
+  brandName: string;
+  role: string;
+  tenantId: string;
+  accounts: WebAccountView[];
+}): string {
+  const rows = d.accounts.length
+    ? d.accounts
+        .map(
+          (a) =>
+            `<tr><td><a href="/panel/sites/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="2" class="muted">No hay cuentas de hosting en tu alcance todavía.</td></tr>`;
+  const body = `${topnav("sites")}
+<h1>Sitios web</h1>
+<p class="muted">Cuentas de hosting que puedes administrar. Entra a una para gestionar sus sitios.</p>
+<div class="card"><h2>Todas las cuentas (${d.accounts.length})</h2>
+<table><thead><tr><th>Cuenta</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return layout("Sitios web", d.brandName, body);
+}
+
+/** Nivel 3: recurso elegido — sidebar contextual + contenido del submódulo activo. */
+export function siteContextView(d: {
+  brandName: string;
+  account: WebAccountView;
+  active: string;
+  sites: Website[];
+}): string {
+  const side = WEB_SUBMODULES.map((s) => {
+    if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
+    if (!s.ready) return `<span class="sm muted">${s.label}<span class="soon">pronto</span></span>`;
+    return `<a class="sm" href="/panel/sites/${d.account.id}?m=${s.key}">${s.label}${s.external ? " ↗" : ""}</a>`;
+  }).join("");
+
+  const content =
+    d.active === "sites"
+      ? sitesPanel(d.account, d.sites)
+      : d.active === "panel"
+        ? accountSummary(d.account, d.sites.length)
+        : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
+
+  const body = `${topnav("sites")}
+<p class="crumb"><a href="/panel/sites">Sitios web</a> › <b>${esc(d.account.label)}</b></p>
+<div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
+  return layout(esc(d.account.label), d.brandName, body);
+}
+
+function sitesPanel(account: WebAccountView, sites: Website[]): string {
+  const rows = sites.length
+    ? sites
+        .map(
+          (s) =>
+            `<tr><td>${esc(s.domain)}</td><td class="muted">${esc(s.kind ?? "")}</td><td>${s.ssl ? "🔒" : "—"}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/sites/${account.id}/sites/${encodeURIComponent(s.id)}/delete" onsubmit="return confirm('¿Borrar ${esc(s.domain)}?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin sitios. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Sitios (${sites.length})</h2>
+<table><thead><tr><th>Dominio</th><th>Tipo</th><th>SSL</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear sitio</h2>
+<form method="post" action="/panel/sites/${account.id}/sites">
+<label>Dominio</label><input name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Crear sitio</button></div></form></div>`;
+}
+
+function accountSummary(account: WebAccountView, nSites: number): string {
+  return `<div class="card"><h2>Resumen de la cuenta</h2>
+<table>
+<tr><td class="muted">Cuenta</td><td><code>${esc(account.externalRef ?? account.id)}</code></td></tr>
+<tr><td class="muted">Estado</td><td><span class="pill">${esc(account.status)}</span></td></tr>
+<tr><td class="muted">Sitios</td><td>${nSites}</td></tr>
+</table></div>`;
 }

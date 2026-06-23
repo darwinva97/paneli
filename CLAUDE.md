@@ -65,8 +65,10 @@ independientes (qué tipos / cuánto / comercial).
   drivers concretos). Solo tipos/lógica. Lo de infra entra por puertos.
 - Comentarios y docs en **español**; identificadores de código en inglés.
 - Postgres-first; nada acoplado a Cloudflare en el core.
-- Extensibilidad por 3 familias de drivers (Provider/Gateway/App) — añadir uno =
-  un adaptador nuevo, sin tocar el core.
+- Extensibilidad por familias de drivers (Provider/Service/**Management**/App/
+  Gateway) — añadir uno = un adaptador nuevo, sin tocar el core. `Management`
+  (D-012) = operar dentro de un Recurso activo (SiteOps/FileOps/DatabaseOps/
+  DnsOps/SslOps); base del panel de cliente (`docs/08`).
 
 ## Comandos
 
@@ -135,8 +137,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
 - ✅ **Panel (frontend v1)** — server-rendered en el Worker (`panel.ts`): login
   email/contraseña (llama a better-auth) + dashboard role-aware (owner/reseller/
   cliente) usando scoping. Vistas puras con tests.
+- 🚧 **Panel de cliente (loop de hosting compartido)** — `docs/08` + D-012.
+  Módulo **Sitios web** por slices: **(1) Sitios** (en curso) → BD → Archivos →
+  DNS → SSL. Slice 1 = `core/management.ts` (`SiteOps`), driver `agent:web` SiteOps,
+  repos de Recursos con scoping, IA del módulo en el panel (índice + sidebar
+  contextual del recurso; pestaña Sitios funcional).
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
-  white-label por tenant.
+  white-label por tenant. Módulos Dominios/Emails/VPS = specs 09/10/11.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).
