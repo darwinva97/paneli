@@ -1,0 +1,64 @@
+# Decisiones de arquitectura (ADR)
+
+Registro append-only de decisiones. Cada una: contexto, decisión, consecuencia.
+
+---
+
+## D-001 — Negocio: Owner directo + Resellers desde el día 1
+**Contexto:** Paneli debe permitir que quien lo instale monte su propio
+Hostinger, vendiendo directo y habilitando revendedores con marca blanca.
+**Decisión:** El modelo es multi-tenant desde el inicio. El Owner es el tenant
+raíz y vende a clientes directos; además puede dar de alta Resellers (tenants
+hijos) con marca blanca, sus propios planes, pasarela y clientes.
+**Consecuencia:** El scoping por `tenantId` es transversal y se diseña desde la
+Fase 2, no se parchea luego. La tenencia envuelve todas las demás capas.
+
+## D-002 — Infra del reseller: Mayorista **y** BYO
+**Contexto:** Un reseller puede no tener infra propia, o sí tenerla.
+**Decisión:** Soportar ambos: (a) **mayorista** — revende el pool de Nodes del
+Owner (el Owner le factura `wholesalePrice`); (b) **BYO** — el reseller conecta
+sus propios Providers y sus clientes caen en sus Nodes (el Owner cobra
+licencia/fee). Un reseller puede usar ambos a la vez.
+**Consecuencia:** `Provider` y `Node` llevan `tenantId`. El Scheduler filtra
+nodes por tenant. El flujo de dinero tiene dos variantes.
+
+## D-003 — Arranque: validar el modelo antes de código
+**Contexto:** El modelo conceptual es lo más importante a acertar.
+**Decisión:** Crear el repo `paneli` y volcar aquí el diseño (este conjunto de
+docs) para validarlo antes de escribir código.
+**Consecuencia:** Fase 0 = solo documentación. El código empieza en Fase 1 una
+vez validado el modelo.
+
+## D-004 — Nomenclatura canónica
+**Contexto:** "Paquetes / planes / servicios / infraestructura" se confundían.
+**Decisión:** Vocabulario fijo (ver README/glosario): **Proveedor → Nodo(+Capacidades)
+→ Tipo de Servicio → Plan(+Entitlements) → Complemento → Suscripción → Recurso**,
+bajo **Tenant**. Se descarta "Paquete" como entidad (sinónimo de Plan) y
+"Servicio" suelto (se parte en Tipo de Servicio y Recurso).
+**Consecuencia:** Todos los docs, schema y UI usan estos términos.
+
+## D-005 — Plan = 3 ejes independientes
+**Contexto:** Hay que soportar planes que combinan N tipos de infra con cantidades
+independientes, sin rigidez tipo cPanel.
+**Decisión:** Un `Plan` se compone de `PlanEntitlement[]` (eje QUÉ), cada uno con
+`limits` cuyo shape define el `ServiceType.quotaDimensions` (eje CUÁNTO),
+separado de precio/ciclo/visibilidad (eje COMERCIAL).
+**Consecuencia:** Agregar un Tipo de Servicio no requiere migrar planes; el builder
+de planes es genérico y data-driven.
+
+## D-006 — Extensibilidad vía 3 familias de drivers
+**Contexto:** Proveedores, pasarelas y apps deben ser pluggables.
+**Decisión:** Tres interfaces de adaptador en `packages/drivers`: **Provider**
+(crear/borrar VPS, snapshots), **Gateway** (cobrar/webhooks), **App/ServiceType**
+(provisionar/instalar vía agente). Más `custom HTTP` para providers sin código.
+**Consecuencia:** Añadir Vultr/DO, Culqi/Stripe, o WordPress/n8n = un driver nuevo,
+sin tocar el core.
+
+---
+
+### Decisiones pendientes (por resolver)
+- **DP-A** Primera pasarela a implementar (Culqi vs Stripe vs MercadoPago).
+- **DP-B** Cómo medir ancho de banda (¿se factura/limita?).
+- **DP-C** Modelo de fee para resellers BYO (por reseller / por cliente / %).
+- **DP-D** ¿Se ofrece `container`/Docker? (define si hace falta runtime nuevo).
+- **DP-E** Nombre/branding del producto (Paneli) y si Bezenti queda como un tenant.
