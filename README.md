@@ -97,13 +97,13 @@ monorepo iniciado:
   de driver.
 - `packages/db` — schema **Postgres** (Drizzle) de todas las entidades.
 
-> ⚠️ El código de Fase 1 es un **primer borrador sin verificar** (el entorno no
-> tiene pnpm/tsc todavía). Al montar el toolchain: `pnpm install` →
-> `pnpm -r typecheck` → `pnpm --filter @paneli/db db:generate`. Espera ajustes
-> menores de tipos en la primera compilación.
+✅ **Verificado por CI** (`.github/workflows/ci.yml`): `pnpm -r typecheck` en
+verde. Local: `pnpm install` → `pnpm -r typecheck` → `pnpm --filter @paneli/db
+db:generate`.
 
-Pendientes para avanzar: cerrar **DP-A** (pasarela inicial) y **DP-E** (branding)
-en [DECISIONS.md](DECISIONS.md); luego Fase 2 (tenancy + auth + scoping).
+Decisiones de arranque cerradas: **D-010** (pasarela agnóstica; `manual` + luego
+MercadoPago) y **D-011** (Paneli = producto, Bezenti = tenant owner). Siguiente:
+**Fase 2** — tenancy + auth multi-tenant + scoping por `tenantId`.
 
 La estructura de código propuesta está en
 [docs/01-domain-model.md](docs/01-domain-model.md#estructura-de-código-propuesta).
