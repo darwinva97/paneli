@@ -1,0 +1,45 @@
+/**
+ * Auth real con better-auth: email + contraseña de entrada, plugin `admin`
+ * (roles, ban, impersonation, access control) y listo para añadir proveedores
+ * OAuth (socialProviders) después. Adaptador Drizzle sobre la misma DB (Neon).
+ */
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { admin } from "better-auth/plugins";
+import { users, session, account, verification, type Db } from "@paneli/db";
+
+export interface AuthOptions {
+  secret: string;
+  baseURL: string;
+  /** Hook tras crear un usuario (bootstrap de tenant/membresía). */
+  onUserCreated?: (userId: string) => Promise<void>;
+}
+
+export function createAuth(db: Db, opts: AuthOptions) {
+  return betterAuth({
+    secret: opts.secret,
+    baseURL: opts.baseURL,
+    basePath: "/api/auth",
+    database: drizzleAdapter(db, {
+      provider: "pg",
+      schema: { user: users, session, account, verification },
+    }),
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false, // (correo de verificación: cuando haya mailer)
+    },
+    plugins: [admin()],
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (user) => {
+            if (opts.onUserCreated) await opts.onUserCreated(user.id);
+          },
+        },
+      },
+    },
+    // socialProviders: { google: {...}, github: {...} }  ← se añaden aquí
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;

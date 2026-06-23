@@ -44,20 +44,31 @@ export function layout(title: string, brand: string, body: string): string {
 
 export function loginView(brand: string): string {
   const body = `<h1>Entrar al panel</h1>
-<p class="muted">Demo sin contraseña (auth real con better-auth pendiente). Elige rol y tenant.</p>
-<div class="card"><form method="post" action="/panel/login">
-<label>Rol</label>
-<select name="role">
-<option value="owner_admin">Owner (administrador)</option>
-<option value="reseller_admin">Reseller</option>
-<option value="customer">Cliente</option>
-</select>
-<label>Tenant ID</label>
-<input name="tenantId" value="10000000-0000-0000-0000-000000000000" style="width:340px">
-<p class="muted">Demo: owner=<code>10000000-…</code> · reseller=<code>20000000-…</code></p>
-<button type="submit">Entrar</button>
+<div class="card"><form id="authf" onsubmit="return false">
+<label>Correo</label><input name="email" type="email" placeholder="tucorreo@ejemplo.com" style="width:320px">
+<label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px">
+<div style="margin-top:14px;display:flex;gap:8px">
+<button type="button" data-mode="signin">Entrar</button>
+<button type="button" data-mode="signup" style="background:#0b1b34">Crear cuenta</button>
+</div>
+<p id="msg" class="muted"></p>
 </form></div>
-<p class="muted">¿Sin datos? <a href="/panel/seed">Sembrar datos demo</a></p>`;
+<p class="muted">El primer registro se vuelve <b>Owner</b>. Datos demo: <a href="/panel/seed">sembrar</a>.</p>
+<script>
+const f=document.getElementById('authf');
+f.addEventListener('click',async e=>{
+  if(e.target.tagName!=='BUTTON')return;
+  const mode=e.target.dataset.mode,email=f.email.value,password=f.password.value;
+  const msg=document.getElementById('msg');msg.textContent='…';
+  const path=mode==='signup'?'/api/auth/sign-up/email':'/api/auth/sign-in/email';
+  const payload=mode==='signup'?{email,password,name:email.split('@')[0]}:{email,password};
+  try{
+    const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    if(r.ok){location.href='/panel';return}
+    msg.textContent='Error: '+(await r.text()).slice(0,180);
+  }catch(_){msg.textContent='Error de red';}
+});
+</script>`;
   return layout("Login", brand, body);
 }
 
@@ -80,7 +91,7 @@ export function dashboardView(d: DashboardData): string {
     : `<tr><td colspan="2" class="muted">Sin suscripciones todavía</td></tr>`;
   const body = `<div style="display:flex;justify-content:space-between;align-items:center">
 <h1>${heading}</h1>
-<span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="/panel/logout" style="color:#2563eb">salir</a></span>
+<span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:#2563eb">salir</a></span>
 </div>
 <p class="muted">${note}</p>
 <div class="card"><h2>Tenants en tu alcance (${d.scopeTenants.length})</h2>

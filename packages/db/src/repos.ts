@@ -9,8 +9,29 @@ import type {
 } from "@paneli/core";
 import type { Db } from "./client";
 import {
-  subscriptions, tenants, users, plans, planEntitlements, subscriptionEntitlements, invoices, resources,
+  subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements, invoices, resources,
 } from "./schema";
+
+// ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
+
+/** Membresía (tenant + rol) de un usuario, para derivar el Actor de la sesión. */
+export async function membershipForUser(db: Db, userId: string): Promise<{ tenantId: string; role: string } | null> {
+  const [m] = await db
+    .select({ tenantId: memberships.tenantId, role: memberships.role })
+    .from(memberships)
+    .where(eq(memberships.userId, userId))
+    .limit(1);
+  return m ?? null;
+}
+
+/** Bootstrap al registrarse: cada usuario nuevo obtiene su propio tenant owner
+ *  y es su owner_admin (modelo SaaS: te registras → tienes tu propio panel/org).
+ *  Resellers/clientes dentro de ese org se crean luego por invitación. */
+export async function bootstrapMembership(db: Db, userId: string): Promise<void> {
+  const ownerId = crypto.randomUUID();
+  await db.insert(tenants).values({ id: ownerId, parentId: null, kind: "owner", name: "Mi Hosting" });
+  await db.insert(memberships).values({ tenantId: ownerId, userId, role: "owner_admin" });
+}
 
 /** Todos los tenants (id+parentId) para construir el TenantTree (scoping). */
 export async function listTenants(db: Db): Promise<{ id: string; parentId: string | null }[]> {

@@ -5,11 +5,10 @@
  * se hace en el entrypoint del runtime (Fase 2/3).
  */
 import { Hono } from "hono";
-import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { TenantTree } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
-import { loginView, dashboardView, layout, type PanelActor } from "./panel";
+import { loginView, dashboardView, layout } from "./panel";
 
 export interface SubscriptionRow {
   id: string;
@@ -31,6 +30,8 @@ export interface AppDeps {
   brandName?: string;
   /** Siembra datos demo para el panel (opcional). */
   seedDemo?: () => Promise<boolean>;
+  /** Actor derivado de la sesión (better-auth → membresía). */
+  getSessionActor?: (req: Request) => Promise<Actor | null>;
 }
 
 export function createApp(deps: AppDeps) {
@@ -57,28 +58,10 @@ export function createApp(deps: AppDeps) {
     return c.json({ subscriptions: subs });
   });
 
-  // ── Panel (frontend server-rendered; auth demo por cookie) ──────────────────
+  // ── Panel (frontend server-rendered; auth con better-auth/sesión) ───────────
   const brand = () => deps.brandName ?? "Paneli";
 
   app.get("/panel/login", (c) => c.html(loginView(brand())));
-
-  app.post("/panel/login", async (c) => {
-    const body = await c.req.parseBody();
-    const tenantId = String(body["tenantId"] ?? "").trim();
-    const role = String(body["role"] ?? "customer");
-    if (!tenantId) return c.redirect("/panel/login");
-    setCookie(c, "paneli_actor", btoa(JSON.stringify({ role, tenantId })), {
-      path: "/",
-      httpOnly: true,
-      sameSite: "Lax",
-    });
-    return c.redirect("/panel");
-  });
-
-  app.get("/panel/logout", (c) => {
-    deleteCookie(c, "paneli_actor", { path: "/" });
-    return c.redirect("/panel/login");
-  });
 
   app.get("/panel/seed", async (c) => {
     if (!deps.seedDemo) return c.text("seed no disponible", 404);
@@ -93,15 +76,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/panel", async (c) => {
-    const raw = getCookie(c, "paneli_actor");
-    let actor: PanelActor | null = null;
-    if (raw) {
-      try {
-        actor = JSON.parse(atob(raw)) as PanelActor;
-      } catch {
-        actor = null;
-      }
-    }
+    const actor = deps.getSessionActor ? await deps.getSessionActor(c.req.raw) : null;
     if (!actor) return c.redirect("/panel/login");
 
     const tree = await deps.getTree();
