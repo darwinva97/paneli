@@ -89,6 +89,21 @@ Ver [DECISIONS.md](DECISIONS.md). Resumen:
 
 ## Estado
 
-📐 **Fase 0 — validación del modelo.** Solo diseño; aún sin código. La estructura
-de código propuesta (monorepo) está en
+🚧 **Fase 1 — cimientos (en curso).** Modelo validado (docs). Scaffolding del
+monorepo iniciado:
+
+- `packages/core` — dominio puro (dialecto-agnóstico): catálogo de Tipos de
+  Servicio, cómputo de entitlements (3 ejes), puertos de plataforma e interfaces
+  de driver.
+- `packages/db` — schema **Postgres** (Drizzle) de todas las entidades.
+
+> ⚠️ El código de Fase 1 es un **primer borrador sin verificar** (el entorno no
+> tiene pnpm/tsc todavía). Al montar el toolchain: `pnpm install` →
+> `pnpm -r typecheck` → `pnpm --filter @paneli/db db:generate`. Espera ajustes
+> menores de tipos en la primera compilación.
+
+Pendientes para avanzar: cerrar **DP-A** (pasarela inicial) y **DP-E** (branding)
+en [DECISIONS.md](DECISIONS.md); luego Fase 2 (tenancy + auth + scoping).
+
+La estructura de código propuesta está en
 [docs/01-domain-model.md](docs/01-domain-model.md#estructura-de-código-propuesta).
