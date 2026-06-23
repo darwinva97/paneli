@@ -107,4 +107,19 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain('action="/panel/sites/r1/databases"'); // crear base
     expect(h).toContain("phpmyadmin"); // deep-link externo
   });
+
+  it("siteContextView en ?m=files muestra FTP, formulario y deep-link al gestor", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "acct", status: "active", externalRef: "acct" },
+      active: "files",
+      sites: [],
+      ftpAccounts: [{ username: "ftp1", homedir: "/public_html" }],
+      fileManagerUrl: "https://node.test/clients/acct/files",
+    });
+    expect(h).toContain("Cuentas FTP (1)");
+    expect(h).toContain("ftp1");
+    expect(h).toContain('action="/panel/sites/r1/ftp"'); // crear FTP
+    expect(h).toContain("Administrador de archivos"); // deep-link externo
+  });
 });

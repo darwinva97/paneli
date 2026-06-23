@@ -5,7 +5,9 @@
  * se hace en el entrypoint del runtime (Fase 2/3).
  */
 import { Hono } from "hono";
-import { TenantTree, type ManagementDriver, type Website, type Database, type AgentContext } from "@paneli/core";
+import {
+  TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount, type AgentContext,
+} from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
 import { loginView, dashboardView, sitesIndexView, siteContextView, layout } from "./panel";
@@ -171,16 +173,24 @@ export function createApp(deps: AppDeps) {
     let sites: Website[] = [];
     let databases: Database[] = [];
     let phpMyAdminUrl = "";
+    let ftpAccounts: FtpAccount[] = [];
+    let fileManagerUrl = "";
     try {
       if (active === "sites" && mgr?.sites) sites = await mgr.sites.listSites(ctx, account.externalRef);
       if (active === "databases" && mgr?.databases) {
         databases = await mgr.databases.listDatabases(ctx, account.externalRef);
         phpMyAdminUrl = mgr.databases.phpMyAdminUrl(ctx, account.externalRef);
       }
+      if (active === "files" && mgr?.files) {
+        ftpAccounts = await mgr.files.listFtpAccounts(ctx, account.externalRef);
+        fileManagerUrl = mgr.files.fileManagerUrl(ctx, account.externalRef);
+      }
     } catch {
       // sin Nodo/agente todavía o error → contenido vacío
     }
-    return c.html(siteContextView({ brandName: brand(), account, active, sites, databases, phpMyAdminUrl }));
+    return c.html(
+      siteContextView({ brandName: brand(), account, active, sites, databases, phpMyAdminUrl, ftpAccounts, fileManagerUrl }),
+    );
   });
 
   // Crear sitio dentro de la cuenta.
@@ -250,6 +260,46 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/sites/${account.id}?m=databases`);
+  });
+
+  // Crear cuenta FTP.
+  app.post("/panel/sites/:id/ftp", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.files;
+    const f = await c.req.parseBody();
+    const username = String(f["username"] ?? "").trim();
+    const password = String(f["password"] ?? "");
+    const homedir = String(f["homedir"] ?? "").trim();
+    if (ops && username) {
+      try {
+        await ops.createFtpAccount(account.agent ?? EMPTY_AGENT, account.externalRef, {
+          username,
+          password,
+          ...(homedir ? { homedir } : {}),
+        });
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=files`);
+  });
+
+  // Borrar cuenta FTP.
+  app.post("/panel/sites/:id/ftp/:username/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.files;
+    if (ops) {
+      try {
+        await ops.deleteFtpAccount(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("username"));
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=files`);
   });
 
   return app;

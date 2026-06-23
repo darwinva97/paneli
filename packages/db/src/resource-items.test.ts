@@ -39,4 +39,11 @@ describe.skipIf(!url)("dbWebManagement (resource_items, integración Postgres)",
     await mgr.databases!.deleteDatabase(ctx, REF, "wp");
     expect(await mgr.databases!.listDatabases(ctx, REF)).toEqual([]);
   });
+
+  it("ftp: crear, listar y borrar (homedir por defecto)", async () => {
+    await mgr.files!.createFtpAccount(ctx, REF, { username: "ftp1", password: "x" });
+    expect(await mgr.files!.listFtpAccounts(ctx, REF)).toEqual([{ username: "ftp1", homedir: "/" }]);
+    await mgr.files!.deleteFtpAccount(ctx, REF, "ftp1");
+    expect(await mgr.files!.listFtpAccounts(ctx, REF)).toEqual([]);
+  });
 });

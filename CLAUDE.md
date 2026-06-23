@@ -138,12 +138,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   email/contraseña (llama a better-auth) + dashboard role-aware (owner/reseller/
   cliente) usando scoping. Vistas puras con tests.
 - 🚧 **Panel de cliente (loop de hosting compartido)** — `docs/08` + D-012.
-  Módulo **Sitios web** por slices: **(1) Sitios ✅ · (2) Bases de datos ✅** →
-  (3) Archivos → (4) DNS → (5) SSL. Base: `core/management.ts` (`ManagementDriver`
-  con `SiteOps`/`DatabaseOps`/…), drivers `agent:web*` (real) + `demo*` (in-memory),
-  composición `agentWebManagement`/`demoWebManagement`, `resolveManager` en el
-  worker, repos de Recursos con scoping, IA del módulo en el panel (índice + sidebar
-  contextual; pestañas Sitios y Bases de datos funcionales, phpMyAdmin deep-link).
+  Módulo **Sitios web** por slices: **(1) Sitios ✅ · (2) Bases de datos ✅ ·
+  (3) Archivos/FTP ✅** → (4) DNS → (5) SSL. Base: `core/management.ts`
+  (`ManagementDriver` con `SiteOps`/`DatabaseOps`/`FileOps`/…), drivers `agent:web*`
+  (real) + `db:web` (persistente en `resource_items`, fiable entre isolates) + `demo*`
+  (in-memory, tests), `resolveManager` en el worker. Persistencia demo en
+  `resource_items` (DP-E). IA del módulo en el panel (índice + sidebar contextual;
+  Sitios/BD/Archivos funcionales; phpMyAdmin y gestor de archivos como deep-links).
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
   white-label por tenant. Módulos Dominios/Emails/VPS = specs 09/10/11.
 

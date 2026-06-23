@@ -49,15 +49,36 @@ export interface DatabaseOps {
   phpMyAdminUrl(ctx: AgentContext, accountRef: string): string;
 }
 
+export interface FtpAccount {
+  username: string;
+  homedir?: string;
+}
+
+export interface NewFtpAccount {
+  username: string;
+  password: string;
+  homedir?: string;
+}
+
+/** Capacidad: archivos de la cuenta (gestor externo + cuentas FTP). */
+export interface FileOps {
+  /** Deep-link al gestor de archivos externo; "" si no aplica (sin Nodo). */
+  fileManagerUrl(ctx: AgentContext, accountRef: string): string;
+  listFtpAccounts(ctx: AgentContext, accountRef: string): Promise<FtpAccount[]>;
+  createFtpAccount(ctx: AgentContext, accountRef: string, input: NewFtpAccount): Promise<FtpAccount>;
+  deleteFtpAccount(ctx: AgentContext, accountRef: string, username: string): Promise<void>;
+}
+
 /**
  * Un ManagementDriver expone las capacidades que implementa (las demás quedan
- * `undefined`). Las capacidades `files/dns/ssl` llegan en slices 3-5.
+ * `undefined`). Las capacidades `dns/ssl` llegan en slices 4-5.
  */
 export interface ManagementDriver {
   readonly id: string; // "agent:web"
   readonly serviceType: string; // "web"
   sites?: SiteOps;
   databases?: DatabaseOps;
+  files?: FileOps;
 }
 
 /** Claves de capacidad conocidas (orden de slices del loop de hosting). */
@@ -87,7 +108,7 @@ export const WEB_SUBMODULES: WebSubmodule[] = [
   { key: "panel", label: "Panel", ready: true },
   { key: "sites", label: "Sitios", cap: "sites", ready: true },
   { key: "databases", label: "Bases de datos", cap: "databases", ready: true },
-  { key: "files", label: "Archivos", cap: "files", external: true, ready: false },
+  { key: "files", label: "Archivos", cap: "files", ready: true },
   { key: "dns", label: "DNS", cap: "dns", ready: false },
   { key: "advanced", label: "Avanzado", ready: false },
 ];

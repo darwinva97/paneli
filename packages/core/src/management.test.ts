@@ -10,13 +10,12 @@ const fakeSites: SiteOps = {
 };
 
 describe("management — superficie de operaciones (D-012)", () => {
-  it("WEB_SUBMODULES: Sitios está listo y Archivos es herramienta externa", () => {
-    const sites = WEB_SUBMODULES.find((s) => s.key === "sites");
-    const files = WEB_SUBMODULES.find((s) => s.key === "files");
-    expect(sites?.ready).toBe(true);
-    expect(sites?.cap).toBe("sites");
-    expect(files?.external).toBe(true);
-    expect(files?.ready).toBe(false); // llega en un slice posterior
+  it("WEB_SUBMODULES: Sitios/BD/Archivos listos; DNS aún pendiente", () => {
+    const ready = (k: string) => WEB_SUBMODULES.find((s) => s.key === k)?.ready;
+    expect(ready("sites")).toBe(true);
+    expect(ready("databases")).toBe(true);
+    expect(ready("files")).toBe(true);
+    expect(ready("dns")).toBe(false); // llega en el slice 4
   });
 
   it("managementCapabilities refleja solo las capacidades implementadas", () => {

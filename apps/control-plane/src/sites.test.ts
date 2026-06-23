@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TenantTree, type ManagementDriver, type Website, type Database } from "@paneli/core";
+import { TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount } from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
 const tree = new TenantTree([
@@ -11,7 +11,11 @@ const account: WebAccountCtx = { id: "r1", label: "acct", status: "active", exte
 
 /** App de prueba: actor owner, una cuenta `r1` bajo owner, ManagementDriver demo
  *  sobre los stores `sites`/`dbs` (clave = externalRef "acct"). */
-function makeApp(sites: Record<string, Website[]>, dbs: Record<string, Database[]> = {}) {
+function makeApp(
+  sites: Record<string, Website[]>,
+  dbs: Record<string, Database[]> = {},
+  ftp: Record<string, FtpAccount[]> = {},
+) {
   const mgr: ManagementDriver = {
     id: "demo:web",
     serviceType: "web",
@@ -41,6 +45,20 @@ function makeApp(sites: Record<string, Website[]>, dbs: Record<string, Database[
         dbs[ref] = (dbs[ref] ?? []).filter((d) => d.name !== name);
       },
       phpMyAdminUrl: () => "",
+    },
+    files: {
+      fileManagerUrl: () => "",
+      async listFtpAccounts(_c, ref) {
+        return ftp[ref] ?? [];
+      },
+      async createFtpAccount(_c, ref, i) {
+        const a: FtpAccount = { username: i.username };
+        ftp[ref] = [...(ftp[ref] ?? []), a];
+        return a;
+      },
+      async deleteFtpAccount(_c, ref, username) {
+        ftp[ref] = (ftp[ref] ?? []).filter((a) => a.username !== username);
+      },
     },
   };
   const repo: Repo = {
@@ -148,5 +166,33 @@ describe("control-plane / módulo Sitios web — Bases de datos (rutas)", () => 
     const res = await makeApp({}, dbs).request("/panel/sites/r1/databases/tienda/delete", form(""));
     expect(res.status).toBe(302);
     expect(dbs["acct"]).toEqual([]);
+  });
+});
+
+describe("control-plane / módulo Sitios web — Archivos/FTP (rutas)", () => {
+  it("contexto ?m=files lista las cuentas FTP vía FileOps", async () => {
+    const res = await makeApp({}, {}, { acct: [{ username: "ftp1" }] }).request("/panel/sites/r1?m=files");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Cuentas FTP (1)");
+    expect(html).toContain("ftp1");
+  });
+
+  it("crear FTP (POST) la persiste y redirige a ?m=files", async () => {
+    const ftp: Record<string, FtpAccount[]> = {};
+    const res = await makeApp({}, {}, ftp).request(
+      "/panel/sites/r1/ftp",
+      form("username=ftp_u&password=secreta&homedir=/public_html"),
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/panel/sites/r1?m=files");
+    expect(ftp["acct"]?.map((a) => a.username)).toEqual(["ftp_u"]);
+  });
+
+  it("borrar FTP (POST) la elimina", async () => {
+    const ftp: Record<string, FtpAccount[]> = { acct: [{ username: "ftp_u" }] };
+    const res = await makeApp({}, {}, ftp).request("/panel/sites/r1/ftp/ftp_u/delete", form(""));
+    expect(res.status).toBe(302);
+    expect(ftp["acct"]).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@
  * real pendiente). HTML con estilos inline para un solo deploy en el Worker.
  */
 
-import { WEB_SUBMODULES, type Website, type Database } from "@paneli/core";
+import { WEB_SUBMODULES, type Website, type Database, type FtpAccount } from "@paneli/core";
 
 export interface PanelActor {
   role: string;
@@ -175,6 +175,8 @@ export function siteContextView(d: {
   sites: Website[];
   databases?: Database[];
   phpMyAdminUrl?: string;
+  ftpAccounts?: FtpAccount[];
+  fileManagerUrl?: string;
 }): string {
   const side = WEB_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -187,9 +189,11 @@ export function siteContextView(d: {
       ? sitesPanel(d.account, d.sites)
       : d.active === "databases"
         ? databasesPanel(d.account, d.databases ?? [], d.phpMyAdminUrl ?? "")
-        : d.active === "panel"
-          ? accountSummary(d.account, d.sites.length)
-          : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
+        : d.active === "files"
+          ? filesPanel(d.account, d.ftpAccounts ?? [], d.fileManagerUrl ?? "")
+          : d.active === "panel"
+            ? accountSummary(d.account, d.sites.length)
+            : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
 
   const body = `${topnav("sites")}
 <p class="crumb"><a href="/panel/sites">Sitios web</a> › <b>${esc(d.account.label)}</b></p>
@@ -236,6 +240,30 @@ function databasesPanel(account: WebAccountView, dbs: Database[], phpMyAdminUrl:
 <label>Usuario</label><input name="user" type="text" placeholder="mi_app_user" style="width:320px" required>
 <label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
 <div style="margin-top:12px"><button>Crear base</button></div></form></div>`;
+}
+
+function filesPanel(account: WebAccountView, ftp: FtpAccount[], fileManagerUrl: string): string {
+  const fm = fileManagerUrl
+    ? `<p><a href="${fileManagerUrl}" target="_blank" rel="noopener">Abrir Administrador de archivos ↗</a></p>`
+    : `<p class="muted">El gestor de archivos estará disponible cuando la cuenta tenga un Nodo asignado.</p>`;
+  const rows = ftp.length
+    ? ftp
+        .map(
+          (a) =>
+            `<tr><td><code>${esc(a.username)}</code></td><td class="muted">${esc(a.homedir ?? "/")}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/sites/${account.id}/ftp/${encodeURIComponent(a.username)}/delete" onsubmit="return confirm('¿Borrar ${esc(a.username)}?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin cuentas FTP. Crea la primera abajo.</td></tr>`;
+  return `<div class="card"><h2>Administrador de archivos</h2>${fm}</div>
+<div class="card"><h2>Cuentas FTP (${ftp.length})</h2>
+<table><thead><tr><th>Usuario</th><th>Carpeta</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear cuenta FTP</h2>
+<form method="post" action="/panel/sites/${account.id}/ftp">
+<label>Usuario</label><input name="username" type="text" placeholder="ftp_user" style="width:320px" required>
+<label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
+<label>Carpeta (opcional)</label><input name="homedir" type="text" placeholder="/public_html" style="width:320px">
+<div style="margin-top:12px"><button>Crear FTP</button></div></form></div>`;
 }
 
 function accountSummary(account: WebAccountView, nSites: number): string {

@@ -5,7 +5,9 @@
  * El path real sigue siendo `agent:web` contra el agente del Nodo. docs/08, DP-E.
  */
 import { and, eq } from "drizzle-orm";
-import type { ManagementDriver, SiteOps, DatabaseOps, Website, Database } from "@paneli/core";
+import type {
+  ManagementDriver, SiteOps, DatabaseOps, FileOps, Website, Database, FtpAccount,
+} from "@paneli/core";
 import type { Db } from "./client";
 import { resourceItems } from "./schema";
 
@@ -64,6 +66,35 @@ function databaseOps(db: Db): DatabaseOps {
   };
 }
 
+function fileOps(db: Db): FileOps {
+  return {
+    fileManagerUrl: () => "", // sin gestor externo en modo sin-Nodo
+    async listFtpAccounts(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "ftp")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as { homedir?: string };
+        return { username: r.name, homedir: d.homedir ?? "/" } satisfies FtpAccount;
+      });
+    },
+    async createFtpAccount(_ctx, ref, input) {
+      const homedir = input.homedir ?? "/";
+      await db
+        .insert(resourceItems)
+        .values({ resourceRef: ref, kind: "ftp", name: input.username, data: { homedir } })
+        .onConflictDoNothing();
+      return { username: input.username, homedir };
+    },
+    async deleteFtpAccount(_ctx, ref, username) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "ftp"), eq(resourceItems.name, username)));
+    },
+  };
+}
+
 export function dbWebManagement(db: Db): ManagementDriver {
-  return { id: "db:web", serviceType: "web", sites: siteOps(db), databases: databaseOps(db) };
+  return { id: "db:web", serviceType: "web", sites: siteOps(db), databases: databaseOps(db), files: fileOps(db) };
 }

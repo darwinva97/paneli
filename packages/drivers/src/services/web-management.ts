@@ -9,6 +9,8 @@ import { agentWebSiteOps } from "./web-sites";
 import { demoSiteOps } from "./web-sites-demo";
 import { agentWebDatabaseOps } from "./web-databases";
 import { demoDatabaseOps } from "./web-databases-demo";
+import { agentWebFileOps } from "./web-files";
+import { demoFileOps } from "./web-files-demo";
 
 export function agentWebManagement(fetchFn?: FetchFn): ManagementDriver {
   return {
@@ -16,6 +18,7 @@ export function agentWebManagement(fetchFn?: FetchFn): ManagementDriver {
     serviceType: "web",
     sites: agentWebSiteOps(fetchFn),
     databases: agentWebDatabaseOps(fetchFn),
+    files: agentWebFileOps(fetchFn),
   };
 }
 
@@ -25,5 +28,6 @@ export function demoWebManagement(siteSeed?: Record<string, Website[]>): Managem
     serviceType: "web",
     sites: demoSiteOps(siteSeed),
     databases: demoDatabaseOps(),
+    files: demoFileOps(),
   };
 }
