@@ -5,7 +5,7 @@
  * se hace en el entrypoint del runtime (Fase 2/3).
  */
 import { Hono } from "hono";
-import { TenantTree, type SiteOps, type Website, type AgentContext } from "@paneli/core";
+import { TenantTree, type ManagementDriver, type Website, type Database, type AgentContext } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
 import { loginView, dashboardView, sitesIndexView, siteContextView, layout } from "./panel";
@@ -49,8 +49,8 @@ export interface AppDeps {
   seedDemo?: () => Promise<boolean>;
   /** Actor derivado de la sesión (better-auth → membresía). */
   getSessionActor?: (req: Request) => Promise<Actor | null>;
-  /** Elige el SiteOps para una cuenta (agente real si tiene Nodo, demo si no). */
-  resolveSiteOps?: (account: WebAccountCtx) => SiteOps;
+  /** Elige el ManagementDriver de una cuenta (agente real si tiene Nodo, demo si no). */
+  resolveManager?: (account: WebAccountCtx) => ManagementDriver;
   /** Crea (idempotente) una cuenta de hosting de ejemplo bajo el tenant. */
   ensureSampleWebAccount?: (tenantId: string, userId: string) => Promise<string>;
 }
@@ -166,27 +166,33 @@ export function createApp(deps: AppDeps) {
     const account = await accountInScope(c.req.raw, c.req.param("id"));
     if (!account) return c.notFound();
     const active = c.req.query("m") ?? "sites";
+    const mgr = deps.resolveManager?.(account);
+    const ctx = account.agent ?? EMPTY_AGENT;
     let sites: Website[] = [];
-    if (active === "sites" && deps.resolveSiteOps) {
-      try {
-        sites = await deps.resolveSiteOps(account).listSites(account.agent ?? EMPTY_AGENT, account.externalRef);
-      } catch {
-        // sin Nodo/agente asignado todavía → lista vacía
+    let databases: Database[] = [];
+    let phpMyAdminUrl = "";
+    try {
+      if (active === "sites" && mgr?.sites) sites = await mgr.sites.listSites(ctx, account.externalRef);
+      if (active === "databases" && mgr?.databases) {
+        databases = await mgr.databases.listDatabases(ctx, account.externalRef);
+        phpMyAdminUrl = mgr.databases.phpMyAdminUrl(ctx, account.externalRef);
       }
+    } catch {
+      // sin Nodo/agente todavía o error → contenido vacío
     }
-    return c.html(siteContextView({ brandName: brand(), account, active, sites }));
+    return c.html(siteContextView({ brandName: brand(), account, active, sites, databases, phpMyAdminUrl }));
   });
 
   // Crear sitio dentro de la cuenta.
   app.post("/panel/sites/:id/sites", async (c) => {
     if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
     const account = await accountInScope(c.req.raw, c.req.param("id"));
-    if (!account || !deps.resolveSiteOps) return c.notFound();
-    const form = await c.req.parseBody();
-    const domain = String(form["domain"] ?? "").trim();
-    if (domain) {
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.sites;
+    const domain = String((await c.req.parseBody())["domain"] ?? "").trim();
+    if (ops && domain) {
       try {
-        await deps.resolveSiteOps(account).createSite(account.agent ?? EMPTY_AGENT, account.externalRef, { domain });
+        await ops.createSite(account.agent ?? EMPTY_AGENT, account.externalRef, { domain });
       } catch {
         // error del agente → se refleja al recargar (sin sitio nuevo)
       }
@@ -198,13 +204,52 @@ export function createApp(deps: AppDeps) {
   app.post("/panel/sites/:id/sites/:siteId/delete", async (c) => {
     if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
     const account = await accountInScope(c.req.raw, c.req.param("id"));
-    if (!account || !deps.resolveSiteOps) return c.notFound();
-    try {
-      await deps.resolveSiteOps(account).deleteSite(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("siteId"));
-    } catch {
-      // error del agente → la lista no cambia
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.sites;
+    if (ops) {
+      try {
+        await ops.deleteSite(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("siteId"));
+      } catch {
+        // error del agente → la lista no cambia
+      }
     }
     return c.redirect(`/panel/sites/${account.id}`);
+  });
+
+  // Crear base de datos.
+  app.post("/panel/sites/:id/databases", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.databases;
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const user = String(f["user"] ?? "").trim();
+    const password = String(f["password"] ?? "");
+    if (ops && name && user) {
+      try {
+        await ops.createDatabase(account.agent ?? EMPTY_AGENT, account.externalRef, { name, user, password });
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=databases`);
+  });
+
+  // Borrar base de datos.
+  app.post("/panel/sites/:id/databases/:name/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await accountInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveManager?.(account)?.databases;
+    if (ops) {
+      try {
+        await ops.deleteDatabase(account.agent ?? EMPTY_AGENT, account.externalRef, c.req.param("name"));
+      } catch {
+        // error del agente → la lista no cambia
+      }
+    }
+    return c.redirect(`/panel/sites/${account.id}?m=databases`);
   });
 
   return app;

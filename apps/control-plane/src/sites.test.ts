@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TenantTree, type SiteOps, type Website } from "@paneli/core";
+import { TenantTree, type ManagementDriver, type Website, type Database } from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
 const tree = new TenantTree([
@@ -9,19 +9,38 @@ const tree = new TenantTree([
 
 const account: WebAccountCtx = { id: "r1", label: "acct", status: "active", externalRef: "acct", agent: null };
 
-/** App de prueba: actor owner, una cuenta `r1` bajo owner, SiteOps sobre `store`. */
-function makeApp(store: Record<string, Website[]>) {
-  const ops: SiteOps = {
-    async listSites(_c, ref) {
-      return store[ref] ?? [];
+/** App de prueba: actor owner, una cuenta `r1` bajo owner, ManagementDriver demo
+ *  sobre los stores `sites`/`dbs` (clave = externalRef "acct"). */
+function makeApp(sites: Record<string, Website[]>, dbs: Record<string, Database[]> = {}) {
+  const mgr: ManagementDriver = {
+    id: "demo:web",
+    serviceType: "web",
+    sites: {
+      async listSites(_c, ref) {
+        return sites[ref] ?? [];
+      },
+      async createSite(_c, ref, i) {
+        const s: Website = { id: `s${(sites[ref]?.length ?? 0) + 1}`, domain: i.domain };
+        sites[ref] = [...(sites[ref] ?? []), s];
+        return s;
+      },
+      async deleteSite(_c, ref, id) {
+        sites[ref] = (sites[ref] ?? []).filter((s) => s.id !== id);
+      },
     },
-    async createSite(_c, ref, i) {
-      const site: Website = { id: `s${(store[ref]?.length ?? 0) + 1}`, domain: i.domain };
-      store[ref] = [...(store[ref] ?? []), site];
-      return site;
-    },
-    async deleteSite(_c, ref, id) {
-      store[ref] = (store[ref] ?? []).filter((s) => s.id !== id);
+    databases: {
+      async listDatabases(_c, ref) {
+        return dbs[ref] ?? [];
+      },
+      async createDatabase(_c, ref, i) {
+        const d: Database = { name: i.name, user: i.user };
+        dbs[ref] = [...(dbs[ref] ?? []), d];
+        return d;
+      },
+      async deleteDatabase(_c, ref, name) {
+        dbs[ref] = (dbs[ref] ?? []).filter((d) => d.name !== name);
+      },
+      phpMyAdminUrl: () => "",
     },
   };
   const repo: Repo = {
@@ -41,7 +60,7 @@ function makeApp(store: Record<string, Website[]>) {
     getActor: () => ({ userId: "u", tenantId: "owner", role: "owner_admin" }),
     getSessionActor: async () => ({ userId: "u", tenantId: "owner", role: "owner_admin" }),
     repo,
-    resolveSiteOps: () => ops,
+    resolveManager: () => mgr,
   });
 }
 
@@ -51,7 +70,7 @@ const form = (body: string) => ({
   body,
 });
 
-describe("control-plane / módulo Sitios web (rutas)", () => {
+describe("control-plane / módulo Sitios web — Sitios (rutas)", () => {
   it("índice lista las cuentas del alcance", async () => {
     const res = await makeApp({}).request("/panel/sites");
     expect(res.status).toBe(200);
@@ -101,5 +120,33 @@ describe("control-plane / módulo Sitios web (rutas)", () => {
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/panel/sites");
     expect(called).toEqual(["owner", "u"]);
+  });
+});
+
+describe("control-plane / módulo Sitios web — Bases de datos (rutas)", () => {
+  it("contexto ?m=databases lista las bases vía DatabaseOps", async () => {
+    const res = await makeApp({}, { acct: [{ name: "wp", user: "wp" }] }).request("/panel/sites/r1?m=databases");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Bases de datos (1)");
+    expect(html).toContain("wp");
+  });
+
+  it("crear base (POST) la persiste y redirige a ?m=databases", async () => {
+    const dbs: Record<string, Database[]> = {};
+    const res = await makeApp({}, dbs).request(
+      "/panel/sites/r1/databases",
+      form("name=tienda&user=t&password=secreta"),
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/panel/sites/r1?m=databases");
+    expect(dbs["acct"]?.map((d) => d.name)).toEqual(["tienda"]);
+  });
+
+  it("borrar base (POST) la elimina", async () => {
+    const dbs: Record<string, Database[]> = { acct: [{ name: "tienda", user: "t" }] };
+    const res = await makeApp({}, dbs).request("/panel/sites/r1/databases/tienda/delete", form(""));
+    expect(res.status).toBe(302);
+    expect(dbs["acct"]).toEqual([]);
   });
 });

@@ -1,0 +1,29 @@
+/**
+ * Composición del ManagementDriver de `web`: agrupa las capacidades por concern
+ * (sites, databases, … se suman por slice). Dos variantes: contra el agente del
+ * Nodo (real) y demo in-memory (panel clickeable sin Nodo). docs/08, D-012.
+ */
+import type { ManagementDriver, Website } from "@paneli/core";
+import type { FetchFn } from "../agent/client";
+import { agentWebSiteOps } from "./web-sites";
+import { demoSiteOps } from "./web-sites-demo";
+import { agentWebDatabaseOps } from "./web-databases";
+import { demoDatabaseOps } from "./web-databases-demo";
+
+export function agentWebManagement(fetchFn?: FetchFn): ManagementDriver {
+  return {
+    id: "agent:web",
+    serviceType: "web",
+    sites: agentWebSiteOps(fetchFn),
+    databases: agentWebDatabaseOps(fetchFn),
+  };
+}
+
+export function demoWebManagement(siteSeed?: Record<string, Website[]>): ManagementDriver {
+  return {
+    id: "demo:web",
+    serviceType: "web",
+    sites: demoSiteOps(siteSeed),
+    databases: demoDatabaseOps(),
+  };
+}

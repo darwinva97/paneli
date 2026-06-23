@@ -4,7 +4,7 @@
  * real pendiente). HTML con estilos inline para un solo deploy en el Worker.
  */
 
-import { WEB_SUBMODULES, type Website } from "@paneli/core";
+import { WEB_SUBMODULES, type Website, type Database } from "@paneli/core";
 
 export interface PanelActor {
   role: string;
@@ -173,6 +173,8 @@ export function siteContextView(d: {
   account: WebAccountView;
   active: string;
   sites: Website[];
+  databases?: Database[];
+  phpMyAdminUrl?: string;
 }): string {
   const side = WEB_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -183,9 +185,11 @@ export function siteContextView(d: {
   const content =
     d.active === "sites"
       ? sitesPanel(d.account, d.sites)
-      : d.active === "panel"
-        ? accountSummary(d.account, d.sites.length)
-        : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
+      : d.active === "databases"
+        ? databasesPanel(d.account, d.databases ?? [], d.phpMyAdminUrl ?? "")
+        : d.active === "panel"
+          ? accountSummary(d.account, d.sites.length)
+          : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
 
   const body = `${topnav("sites")}
 <p class="crumb"><a href="/panel/sites">Sitios web</a> › <b>${esc(d.account.label)}</b></p>
@@ -209,6 +213,29 @@ function sitesPanel(account: WebAccountView, sites: Website[]): string {
 <form method="post" action="/panel/sites/${account.id}/sites">
 <label>Dominio</label><input name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
 <div style="margin-top:12px"><button>Crear sitio</button></div></form></div>`;
+}
+
+function databasesPanel(account: WebAccountView, dbs: Database[], phpMyAdminUrl: string): string {
+  const rows = dbs.length
+    ? dbs
+        .map(
+          (d) =>
+            `<tr><td><code>${esc(d.name)}</code></td><td class="muted">${esc(d.user ?? "")}</td><td>${d.sizeMb ?? 0} MB</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/sites/${account.id}/databases/${encodeURIComponent(d.name)}/delete" onsubmit="return confirm('¿Borrar ${esc(d.name)}?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin bases de datos. Crea la primera abajo.</td></tr>`;
+  const pma = phpMyAdminUrl
+    ? `<p style="margin-top:10px"><a href="${phpMyAdminUrl}" target="_blank" rel="noopener">Abrir phpMyAdmin ↗</a></p>`
+    : "";
+  return `<div class="card"><h2>Bases de datos (${dbs.length})</h2>
+<table><thead><tr><th>Base</th><th>Usuario</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pma}</div>
+<div class="card"><h2>Crear base de datos MySQL</h2>
+<form method="post" action="/panel/sites/${account.id}/databases">
+<label>Nombre de la base</label><input name="name" type="text" placeholder="mi_app" style="width:320px" required>
+<label>Usuario</label><input name="user" type="text" placeholder="mi_app_user" style="width:320px" required>
+<label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
+<div style="margin-top:12px"><button>Crear base</button></div></form></div>`;
 }
 
 function accountSummary(account: WebAccountView, nSites: number): string {

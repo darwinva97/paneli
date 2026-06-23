@@ -7,3 +7,6 @@ export * from "./agent/client";
 export * from "./services/web";
 export * from "./services/web-sites";
 export * from "./services/web-sites-demo";
+export * from "./services/web-databases";
+export * from "./services/web-databases-demo";
+export * from "./services/web-management";

@@ -8,7 +8,7 @@ import {
   ensureSampleWebAccount,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
-import { agentWebSiteOps, demoSiteOps } from "@paneli/drivers";
+import { agentWebManagement, demoWebManagement } from "@paneli/drivers";
 import { createApp } from "./app";
 import { actorFromHeaders } from "./context";
 import { createAuth } from "./auth";
@@ -19,9 +19,9 @@ export interface Env {
   BETTER_AUTH_URL: string;
 }
 
-// SiteOps demo (in-memory, por isolate) para cuentas sin Nodo real asignado:
-// hace clickeable el módulo Sitios web en vivo mientras no hay agente (docs/08).
-const demoOps = demoSiteOps({
+// ManagementDriver demo (in-memory, por isolate) para cuentas sin Nodo real:
+// hace clickeable el panel de cliente en vivo mientras no hay agente (docs/08).
+const demoMgr = demoWebManagement({
   "demo-acct": [{ id: "demo-1", domain: "ejemplo.com", kind: "wordpress", ssl: true }],
 });
 
@@ -40,7 +40,7 @@ export default {
       getActor: (r) => actorFromHeaders(r.headers),
       getTree: async () => new TenantTree(await listTenants(db)),
       repo: subscriptionsRepo(db),
-      resolveSiteOps: (account) => (account.agent ? agentWebSiteOps() : demoOps),
+      resolveManager: (account) => (account.agent ? agentWebManagement() : demoMgr),
       ensureSampleWebAccount: (tenantId, userId) => ensureSampleWebAccount(db, tenantId, userId),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {

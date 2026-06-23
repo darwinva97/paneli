@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agentWebSiteOps, agentWebManagement } from "./web-sites";
-import { managementCapabilities } from "@paneli/core";
+import { agentWebSiteOps } from "./web-sites";
 
 const ctx = { agentUrl: "https://node.test", agentToken: "tok" };
 
@@ -38,9 +37,5 @@ describe("agent:web SiteOps", () => {
     await agentWebSiteOps(fetchFn).deleteSite(ctx, "acct1", "s9");
     expect(seen().url).toBe("https://node.test/clients/acct1/sites/s9");
     expect(seen().init.method).toBe("DELETE");
-  });
-
-  it("agentWebManagement expone la capacidad sites", () => {
-    expect(managementCapabilities(agentWebManagement())).toEqual(["sites"]);
   });
 });

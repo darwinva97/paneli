@@ -92,4 +92,19 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).not.toContain("<script>x");
     expect(h).toContain("&lt;script&gt;x");
   });
+
+  it("siteContextView en ?m=databases muestra bases, formulario y deep-link a phpMyAdmin", () => {
+    const h = siteContextView({
+      brandName: "Paneli",
+      account: { id: "r1", label: "acct", status: "active", externalRef: "acct" },
+      active: "databases",
+      sites: [],
+      databases: [{ name: "wp", user: "wp", sizeMb: 12 }],
+      phpMyAdminUrl: "https://node.test/clients/acct/phpmyadmin",
+    });
+    expect(h).toContain("Bases de datos (1)");
+    expect(h).toContain("wp");
+    expect(h).toContain('action="/panel/sites/r1/databases"'); // crear base
+    expect(h).toContain("phpmyadmin"); // deep-link externo
+  });
 });

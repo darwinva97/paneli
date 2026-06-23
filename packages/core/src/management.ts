@@ -28,14 +28,36 @@ export interface SiteOps {
   deleteSite(ctx: AgentContext, accountRef: string, siteId: string): Promise<void>;
 }
 
+export interface Database {
+  name: string;
+  user?: string;
+  sizeMb?: number;
+}
+
+export interface NewDatabase {
+  name: string;
+  user: string;
+  password: string;
+}
+
+/** Capacidad: bases de datos MySQL/MariaDB de la cuenta. */
+export interface DatabaseOps {
+  listDatabases(ctx: AgentContext, accountRef: string): Promise<Database[]>;
+  createDatabase(ctx: AgentContext, accountRef: string, input: NewDatabase): Promise<Database>;
+  deleteDatabase(ctx: AgentContext, accountRef: string, name: string): Promise<void>;
+  /** Deep-link a phpMyAdmin (herramienta externa); "" si no aplica. */
+  phpMyAdminUrl(ctx: AgentContext, accountRef: string): string;
+}
+
 /**
  * Un ManagementDriver expone las capacidades que implementa (las demás quedan
- * `undefined`). Las capacidades `files/databases/dns/ssl` llegan en slices 2-5.
+ * `undefined`). Las capacidades `files/dns/ssl` llegan en slices 3-5.
  */
 export interface ManagementDriver {
   readonly id: string; // "agent:web"
   readonly serviceType: string; // "web"
   sites?: SiteOps;
+  databases?: DatabaseOps;
 }
 
 /** Claves de capacidad conocidas (orden de slices del loop de hosting). */
@@ -64,7 +86,7 @@ export interface WebSubmodule {
 export const WEB_SUBMODULES: WebSubmodule[] = [
   { key: "panel", label: "Panel", ready: true },
   { key: "sites", label: "Sitios", cap: "sites", ready: true },
-  { key: "databases", label: "Bases de datos", cap: "databases", ready: false },
+  { key: "databases", label: "Bases de datos", cap: "databases", ready: true },
   { key: "files", label: "Archivos", cap: "files", external: true, ready: false },
   { key: "dns", label: "DNS", cap: "dns", ready: false },
   { key: "advanced", label: "Avanzado", ready: false },
