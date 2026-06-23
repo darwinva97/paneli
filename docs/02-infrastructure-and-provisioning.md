@@ -3,22 +3,46 @@
 Define **qué podemos ofrecer y gestionar**, **de dónde sale la infra**, y **qué
 tan dinámico** es aprovisionar.
 
+## Modos de ejecución de un driver
+
+Clave para soportar tanto VPS como servicios gestionados (Neon, Upstash, S3…):
+un `ServiceType.driver` corre en uno de **dos modos**:
+
+| Modo | Dónde corre | Necesita Node/agente | Ejemplos |
+|---|---|---|---|
+| **`agent`** | en un `Node` (VPS con el agente Go) | sí | web, email, db-en-MariaDB, dns |
+| **`managed`** | vía API de un proveedor gestionado | **no** | object-storage (R2/S3), db-Postgres (Neon/Supabase), cache (Upstash), edge-deploy (Vercel) |
+
+Consecuencia de modelo: **`Resource.nodeId` es opcional.** Un recurso gestionado
+no vive en un Node; vive "en" un `Provider` gestionado (campo `providerId` +
+`externalRef`). Mismo `Resource`, distinto driver.
+
 ## Catálogo de Tipos de Servicio
 
-NGINX Unit es políglota, así que el motor de cómputo ya cubre web/node/python/go.
+NGINX Unit es políglota (web/node/python/go); los gestionados se proveen por API.
 
-| `key` | Qué ofrece | Placement | Driver | Estado |
+| `key` | Qué ofrece | Modo | Driver(s) | Estado |
 |---|---|---|---|---|
-| `web` | Hosting PHP (sitios, WordPress…) | shared | `agent:web` (Unit+PHP+MariaDB) | ✅ en Bezenti |
-| `static` | Sitios estáticos | shared | `agent:static` (Unit share) | 🟢 trivial |
-| `nodejs` | Apps Node | shared/dedicated | `agent:nodejs` (Unit external) | 🟡 Unit ya soporta |
-| `python` | Apps Python/WSGI | shared/dedicated | `agent:python` | 🟡 Unit ya soporta |
-| `email` | Buzones | shared | `agent:email` (Stalwart) | ✅ en Bezenti |
-| `db` | MySQL/MariaDB, Postgres | shared | `agent:db` | ✅ MySQL; 🟡 PG |
-| `dns` | Zonas DNS | shared | `agent:dns` (PowerDNS) | ✅ en Bezenti |
-| `vps` | VPS crudo o gestionado | dedicated | `provider:vps` | 🟢 creas en Hetzner |
-| `storage` | Almacenamiento objeto (S3/R2) | external | `driver:r2` | 🟢 ya usas R2 |
-| `container` | Docker/OCI | dedicated | `agent:container` | 🔴 futuro |
+| `web` | Hosting PHP (sitios, WordPress…) | agent | `agent:web` (Unit+PHP+MariaDB) | ✅ Bezenti |
+| `static` | Sitios estáticos | agent · managed | `agent:static` · `managed:cf-pages` | 🟢 |
+| `nodejs` | Apps Node | agent · managed | `agent:nodejs` (Unit) · `managed:vercel` | 🟡 |
+| `python` | Apps Python/WSGI | agent | `agent:python` (Unit) | 🟡 |
+| `email` | Buzones | agent | `agent:email` (Stalwart) | ✅ Bezenti |
+| `db` | MySQL/MariaDB | agent | `agent:db` | ✅ MySQL |
+| `db-postgres` | Postgres gestionado | agent · **managed** | `agent:pg` · `managed:neon` · `managed:supabase` | 🟢 |
+| **`object-storage`** | **Almacenamiento S3** (buckets) | managed · agent | `managed:r2` · `managed:s3` · `managed:b2` · `agent:minio` | 🟢 |
+| `cache` | Redis/KV | managed · agent | `managed:upstash` · `agent:redis` | 🟢 |
+| `edge-deploy` | Deploy app a edge/serverless | managed | `managed:vercel` · `managed:cf-workers` | 🟢 |
+| `dns` | Zonas DNS | agent · managed | `agent:dns` (PowerDNS) · `managed:cf-dns` | ✅ Bezenti |
+| `vps` | VPS crudo o gestionado | dedicated (provider) | `provider:vps` | 🟢 Hetzner |
+| `container` | Docker/OCI | agent | `agent:container` | 🔴 futuro |
+
+**Object Storage** (lo que pediste, "a todo nivel"): es un Tipo de Servicio de
+primera clase, **S3-compatible**, ofrecible en dos sabores con la MISMA interfaz:
+gestionado (Cloudflare **R2**, AWS **S3**, Backblaze **B2**) o self-hosted
+(**MinIO** sobre un Node). El cliente recibe: endpoint, bucket, access key/secret,
+y cuota (GB / nº objetos / nº buckets). Sirve para uploads de apps, backups,
+medios, data lakes.
 
 **Cómo se define un Tipo de Servicio** (registro, no código hardcodeado):
 
@@ -53,27 +77,55 @@ El **Scheduler** nunca coloca un Resource en un Node que no tenga la capability.
 
 ## Proveedores (de dónde sale la infra)
 
-Tres mecanismos, todos ya viables:
+Un `Provider` tiene una **categoría**: `compute` (da VPS → Nodes) o `managed`
+(da servicios por API → Resources sin Node).
 
-1. **Nativo** — adaptador con API del proveedor: listar tipos/regiones/precio,
-   **crear/borrar VPS**, snapshots, resize. Hoy: **Hetzner**. Añadir:
-   **Vultr** y **DigitalOcean** (regiones LatAm → menor latencia para Perú; APIs
-   fáciles), luego Linode, Contabo, AWS Lightsail, Oracle Cloud (ARM gratis).
-2. **Custom HTTP** — plantilla JSON (create/delete + paths de respuesta). Cubre
-   *cualquier* proveedor sin código. Ya existe en Bezenti.
-3. **BYO (manual/SSH)** — registrar un VPS existente por IP y correr bootstrap.
-   Ya existe.
+### Compute (VPS → Node)
 
-Cada `Provider` pertenece a un `Tenant`: los del Owner forman el **pool
-mayorista**; los de un Reseller son su **infra BYO** (decisión D-002).
+| Mecanismo | Detalle |
+|---|---|
+| **Nativo** | API del proveedor: tipos/regiones/precio, crear/borrar VPS, snapshots, resize. Hoy **Hetzner**; añadir **Vultr** y **DigitalOcean** (regiones LatAm), luego Linode, Contabo, AWS Lightsail, Oracle (ARM gratis) |
+| **Custom HTTP** | Plantilla JSON (create/delete + paths). Cualquier proveedor sin código. Ya en Bezenti |
+| **BYO/SSH** | Registrar un VPS existente por IP + bootstrap. Ya en Bezenti |
 
-**Interfaz del adaptador de Provider** (`packages/drivers/providers`):
+### Managed (API → Resource, sin agente)
+
+| Proveedor | Da Tipo(s) de Servicio |
+|---|---|
+| **Cloudflare** | R2 (object-storage), Workers/Pages (edge-deploy/static), KV, DNS |
+| **AWS** | S3 (object-storage), Lightsail (vps) |
+| **Backblaze** | B2 (object-storage) |
+| **Neon** | Postgres gestionado (db-postgres) |
+| **Supabase** | Postgres + Auth + Storage (db-postgres, object-storage) |
+| **Upstash** | Redis/KV serverless (cache) |
+| **Vercel** | Deploy de apps (edge-deploy/nodejs) |
+
+Cada `Provider` pertenece a un `Tenant`: los del Owner forman el **pool/credenciales
+mayoristas**; los de un Reseller son su **infra BYO** (decisión D-002). Un reseller
+puede traer sus propias llaves de Neon/Upstash/S3, etc.
+
+### Interfaces de adaptador (`packages/drivers/providers`)
+
+```ts
+// Compute: crea servidores donde corre el agente
+interface ComputeProvider {
+  create(spec): { externalId, ip }      // crea VPS
+  delete(externalId): void
+  listServerTypes() / listRegions()     // para la UI
+  snapshot(externalId): snapshotId       // alimenta backups (opcional)
+}
+
+// Managed: crea/borra el recurso directamente por API (sin Node)
+interface ManagedProvider {
+  provision(serviceType, spec): { externalRef, connection }  // p.ej. bucket S3 → {endpoint, keys}
+  deprovision(externalRef): void
+  usage(externalRef): { ...métricas }    // GB, requests, etc.
+  rotateCredentials(externalRef)?         // opcional
+}
 ```
-create(spec) → { externalId, ip }     // crea VPS, devuelve IP
-delete(externalId)                     // destruye VPS
-listServerTypes() / listRegions()      // para la UI de planes/nodos
-snapshot(externalId) → snapshotId      // alimenta backups (opcional)
-```
+
+El **Scheduler** decide: si el `ServiceType` elegido es `managed`, salta el Node y
+llama al `ManagedProvider`; si es `agent`, coloca en un Node como antes.
 
 ## Qué tan dinámico: provisioning de dos velocidades
 

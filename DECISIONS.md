@@ -54,6 +54,34 @@ de planes es genérico y data-driven.
 **Consecuencia:** Añadir Vultr/DO, Culqi/Stripe, o WordPress/n8n = un driver nuevo,
 sin tocar el core.
 
+## D-007 — Proveedores gestionados (agentless) además de compute
+**Contexto:** No toda la infra es un VPS con agente; hay servicios por API
+(Neon, Upstash, S3/R2, Vercel, Supabase).
+**Decisión:** `Provider` tiene `category: compute | managed`. Un driver de
+`ServiceType` corre en modo `agent` (en un Node) o `managed` (API, sin Node). Por
+eso `Resource.nodeId` y `Resource.providerId` son ambos opcionales (uno u otro).
+**Consecuencia:** El Scheduler ramifica por modo. Se pueden ofrecer servicios
+gestionados sin tener servidores propios.
+
+## D-008 — Object Storage (S3) como Tipo de Servicio de primera clase
+**Contexto:** Pedido explícito: ofrecer almacenamiento tipo S3 a todo nivel.
+**Decisión:** `object-storage` S3-compatible es un `ServiceType`, en sabores
+gestionado (R2/S3/B2) o self-hosted (MinIO en un Node), con la misma interfaz
+(endpoint, bucket, keys, cuota GB/objetos/buckets).
+**Consecuencia:** Entra en planes/entitlements como cualquier otro servicio;
+usable también como backing de backups del propio Paneli.
+
+## D-009 — Portabilidad de la plataforma (ports & adapters) + Postgres-first
+**Contexto:** Quien instale Paneli debe poder desplegarlo en Cloudflare, Vercel,
+una VPS, con DB en Neon/Supabase, cache en Upstash, blob en S3/R2, etc.
+**Decisión:** Arquitectura hexagonal: `packages/core` puro habla con puertos
+(Database, Cache, Blob, Queue, Mailer, Cron, Runtime); adaptadores por plataforma;
+config de despliegue elige cuál. **DB primaria = Postgres** (corre en
+Neon/Supabase/VPS y en Workers vía Hyperdrive); D1 queda como adaptador opcional.
+API en **Hono** (Workers/Vercel/Node). El agente Go ya es portable.
+**Consecuencia:** Resuelve el dialecto de `packages/db` (Postgres). Nada de
+plataforma se importa en el core.
+
 ---
 
 ### Decisiones pendientes (por resolver)

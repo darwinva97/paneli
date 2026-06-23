@@ -138,22 +138,28 @@ installDriver, version, vendor, revenueShare
 ### Recursos
 
 **`Resource`** — generaliza los `projects`/`databases`/`email_accounts` de hoy.
+Vive **o** en un Node (driver `agent`) **o** en un Provider gestionado (driver
+`managed`) — por eso `nodeId` y `providerId` son ambos opcionales (uno u otro).
 ```
-id, subscriptionId, serviceType, nodeId,
+id, subscriptionId, serviceType,
+nodeId,         // si el driver es `agent` (corre en un VPS)
+providerId,     // si el driver es `managed` (Neon/Upstash/S3…)
 status: provisioning | active | suspended | error | deleting,
-config JSON,    // p.ej. web → {domain, docPath, phpVersion, phpSettings}
-                //       email → {address, quotaMb}
-                //       db → {dbName, engine}
-externalRef     // appKey de Unit, id de buzón Stalwart, etc.
+config JSON,    // web → {domain, docPath, phpVersion}; email → {address, quotaMb};
+                // object-storage → {bucket, endpoint, region}
+externalRef,    // appKey de Unit, id de buzón Stalwart, bucket de R2, db de Neon…
+secretRef       // credenciales del recurso (keys S3, connstring Postgres), cifradas
 ```
 
 ### Infra
 
-**`Provider`** — ya existe en Bezenti; se le agrega `tenantId`.
+**`Provider`** — ya existe en Bezenti; se le agrega `tenantId` y `category`.
 ```
-id, tenantId,   // owner (pool mayorista) o reseller (BYO)
-name, kind: hetzner | vultr | digitalocean | linode | custom,
-apiToken (cifrado), config JSON, isActive
+id, tenantId,            // owner (pool mayorista) o reseller (BYO)
+category: compute | managed,
+kind: hetzner | vultr | digitalocean | linode | custom   // compute
+    | neon | supabase | upstash | cloudflare | aws | backblaze | vercel,  // managed
+apiToken/credentials (cifrado), config JSON, isActive
 ```
 
 **`Node`** — ya existe; se le agrega `tenantId` y capacidades.

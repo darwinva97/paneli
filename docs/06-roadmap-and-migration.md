@@ -35,9 +35,10 @@ providers       → Provider + tenantId
 
 **Fase 0 — Modelo (este repo).** Validar nomenclatura y entidades. ← AQUÍ
 
-**Fase 1 — Cimientos.** `packages/db` con el nuevo schema; `packages/core` con
-ServiceType registry + cómputo de entitlements; reframe de los recursos actuales
-como `Resource`. Sin UI nueva todavía.
+**Fase 1 — Cimientos.** `packages/db` con el nuevo schema **(Postgres, D-009)**;
+`packages/core` puro con ServiceType registry + cómputo de entitlements + los
+**puertos** (Database/Cache/Blob/Queue/Mailer) e interfaces de driver; reframe de
+los recursos actuales como `Resource`. Sin UI nueva todavía.
 
 **Fase 2 — Tenancy.** `Tenant`/`Membership`, scoping transversal, roles, auth
 multi-tenant. Owner + un Reseller de prueba.
@@ -55,8 +56,10 @@ panel por tenant.
 **Fase 6 — Marketplace.** Catálogo de apps/temas, públicos + privados, drivers de
 instalación (empezando por WordPress ya hecho).
 
-**Fase 7 — Más infra + pulido.** Providers nativos (Vultr/DO), autoescalado de
-pool, backups/snapshots, más Tipos de Servicio (nodejs/python), UX tipo Hostinger
+**Fase 7 — Más infra + pulido.** Providers compute nativos (Vultr/DO) +
+**managed (Neon/Upstash/R2/S3/Vercel)**, **object-storage S3** como servicio,
+autoescalado de pool, backups/snapshots, más Tipos de Servicio (nodejs/python),
+adaptadores de portabilidad (Postgres/Upstash/S3/SMTP/Node), UX tipo Hostinger
 (wizard de onboarding, EN/ES), cron, AutoSSL dominios propios.
 
 ## Estrategia de migración del Bezenti vivo

@@ -80,6 +80,12 @@ Ver [DECISIONS.md](DECISIONS.md). Resumen:
 | [04 — Tenancy y resellers](docs/04-tenancy-and-resellers.md) | Árbol de tenants, mayorista+BYO, marca blanca, métricas roll-up |
 | [05 — Marketplace](docs/05-marketplace.md) | Catálogo de apps/temas/complementos |
 | [06 — Roadmap y migración](docs/06-roadmap-and-migration.md) | Fases + mapeo desde Bezenti |
+| [07 — Portabilidad](docs/07-platform-portability.md) | Paneli corre en Cloudflare/Vercel/VPS/Neon/Supabase/Upstash (ports & adapters) |
+
+> **Infra a todo nivel:** además de VPS y hosting web, Paneli ofrece servicios
+> **gestionados (agentless)** — Object Storage S3 (R2/S3/B2/MinIO), Postgres
+> (Neon/Supabase), cache Redis (Upstash), edge-deploy (Vercel/CF). Mismo modelo,
+> driver en modo `managed`. Y la propia plataforma es **portable** (doc 07).
 
 ## Estado
 
