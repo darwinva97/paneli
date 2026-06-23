@@ -37,8 +37,10 @@ packages/
   core/   # dominio PURO (sin deps de plataforma): service-types, entitlements,
           # placement (scheduler), ports (Database/Cache/Blob/Queue/Mailer/Cron),
           # drivers (interfaces ComputeProvider/ManagedProvider/ServiceDriver/AppDriver/Gateway)
-  db/     # schema Postgres (Drizzle) de todas las entidades
-  (futuro) drivers/, auth/, ui/
+  db/     # schema Postgres (Drizzle) + adaptador createPostgresDb + repos
+  drivers/ # adaptadores concretos (implementan interfaces de core):
+           # gateways (manual ✅; mercadopago/stripe…), providers, apps, service drivers
+  (futuro) auth/, ui/
 apps/
   control-plane/   # API multi-tenant (Hono): scoping (TenantTree), context (actor),
                    # app factory con DI. Wiring real DB/auth pendiente.
@@ -99,9 +101,11 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   estados → efecto sobre recursos), `provisioning` (`planResources`),
   `orchestration` (`planProvisioning` = plan + placement por item). Junto a
   `entitlements`/`placement`/`tenancy`, el núcleo que decide TODO está cerrado.
-  **Pendiente Fase 3 (integración):** drivers reales (agente de Bezenti, managed
-  providers), builder de planes en API, billing `manual`+MercadoPago, ejecutor que
-  corre el plan llamando a los drivers.
+  + `executor` (`executePlan`: corre el plan despachando por placement a handlers
+  inyectados, aísla fallos) + `billing` (`buildInvoice`/`prorate`/dunning).
+  `@paneli/drivers` con gateway `manual`. **Pendiente Fase 3:** drivers reales
+  (agente Bezenti, managed providers, MercadoPago), builder de planes en API,
+  wiring del flujo compra→provisioning.
 - ⏭️ Auth real (better-auth) + entrypoint del runtime + panel (UI).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
