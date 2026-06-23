@@ -78,6 +78,18 @@ pnpm --filter @paneli/db db:push      # aplica el schema (necesita DATABASE_URL)
 pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
 ```
 
+## Despliegue (target elegido)
+
+- **DB**: **Neon** (Postgres serverless) → adaptador `createNeonDb` (HTTP, sirve en
+  Workers). `createPostgresDb` (node-postgres/TCP) para VPS/Node/CI.
+- **Runtime**: **Cloudflare Workers** → `apps/control-plane/src/worker.ts` +
+  `wrangler.jsonc`. Secret: `wrangler secret put DATABASE_URL`.
+- **Object storage**: **Cloudflare R2** (S3-compatible) para el puerto Blob
+  (backups/exports) y para ofrecer `object-storage` a clientes. Se añade como
+  binding R2 en wrangler cuando entren los backups (no bloquea el primer deploy).
+- El código es portable por diseño (ports & adapters): el mismo control-plane
+  corre en Workers/Vercel/VPS cambiando adaptadores.
+
 ## Tests
 
 - **Unit**: puro/in-memory (incl. `app.request()` de Hono). Corren siempre.

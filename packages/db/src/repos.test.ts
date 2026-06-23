@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createPostgresDb } from "./client";
 import { tenants, users, plans, subscriptions } from "./schema";
-import { subscriptionsRepo } from "./repos";
+import { subscriptionsRepo, listTenants } from "./repos";
 
 const url = process.env["DATABASE_URL"];
 
@@ -55,5 +55,13 @@ describe.skipIf(!url)("subscriptionsRepo (integración Postgres)", () => {
   it("lista vacía si no hay tenantIds", async () => {
     const rows = await subscriptionsRepo(db).listSubscriptions([]);
     expect(rows).toEqual([]);
+  });
+
+  it("listTenants devuelve id+parentId (para construir el TenantTree)", async () => {
+    const rows = await listTenants(db);
+    const byId = Object.fromEntries(rows.map((r) => [r.id, r.parentId]));
+    expect(rows).toHaveLength(4);
+    expect(byId[T.owner]).toBeNull();
+    expect(byId[T.X1]).toBe(T.X);
   });
 });

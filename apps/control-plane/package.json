@@ -8,9 +8,11 @@
   },
   "dependencies": {
     "@paneli/core": "workspace:*",
+    "@paneli/db": "workspace:*",
     "hono": "^4.6.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "wrangler": "^3.80.0"
   }
 }

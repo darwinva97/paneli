@@ -5,7 +5,12 @@
  */
 import { inArray } from "drizzle-orm";
 import type { Db } from "./client";
-import { subscriptions } from "./schema";
+import { subscriptions, tenants } from "./schema";
+
+/** Todos los tenants (id+parentId) para construir el TenantTree (scoping). */
+export async function listTenants(db: Db): Promise<{ id: string; parentId: string | null }[]> {
+  return db.select({ id: tenants.id, parentId: tenants.parentId }).from(tenants);
+}
 
 export function subscriptionsRepo(db: Db) {
   return {
