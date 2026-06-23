@@ -6,7 +6,7 @@
  * Es lógica pura (sin DB): recibe las filas ya leídas y devuelve los límites.
  */
 
-import type { ServiceTypeKey } from "./service-types.js";
+import type { ServiceTypeKey } from "./service-types";
 
 /** Mapa dimensión → valor, p.ej. { sites: 10, diskMb: 20000 }. */
 export type Limits = Record<string, number>;

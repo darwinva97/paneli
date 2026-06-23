@@ -9,8 +9,8 @@
  *  - Gateway          → cobra (pasarela de pago) por tenant
  */
 
-import type { ServiceTypeKey } from "./service-types.js";
-import type { Limits } from "./entitlements.js";
+import type { ServiceTypeKey } from "./service-types";
+import type { Limits } from "./entitlements";
 
 export interface ProvisionResult {
   externalRef: string;
