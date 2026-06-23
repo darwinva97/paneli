@@ -7,3 +7,4 @@ export * from "./placement";
 export * from "./tenancy";
 export * from "./subscription";
 export * from "./provisioning";
+export * from "./orchestration";
