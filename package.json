@@ -14,5 +14,8 @@
   "devDependencies": {
     "typescript": "^5.9.0",
     "vitest": "^2.1.0"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": ["esbuild"]
   }
 }
