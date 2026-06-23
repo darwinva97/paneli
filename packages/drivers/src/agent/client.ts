@@ -13,11 +13,11 @@ export async function agentRequest<T = unknown>(
   body?: unknown,
   fetchFn: FetchFn = fetch,
 ): Promise<T> {
-  const res = await fetchFn(`${ctx.agentUrl}${path}`, {
-    method,
-    headers: { "X-Agent-Token": ctx.agentToken, "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const url = `${ctx.agentUrl}${path}`;
+  const headers = { "X-Agent-Token": ctx.agentToken, "Content-Type": "application/json" };
+  const res = await (body === undefined
+    ? fetchFn(url, { method, headers })
+    : fetchFn(url, { method, headers, body: JSON.stringify(body) }));
   if (!res.ok) {
     throw new Error(`agente ${method} ${path} → ${res.status}`);
   }
