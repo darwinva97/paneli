@@ -40,7 +40,9 @@ packages/
   db/     # schema Postgres (Drizzle) de todas las entidades
   (futuro) drivers/, auth/, ui/
 apps/
-  (futuro) control-plane/ (Hono), agent/ (Go, de Bezenti), panel/
+  control-plane/   # API multi-tenant (Hono): scoping (TenantTree), context (actor),
+                   # app factory con DI. Wiring real DB/auth pendiente.
+  (futuro) agent/ (Go, de Bezenti), panel/
 docs/     # diseño (01-07)
 ```
 
@@ -80,9 +82,11 @@ pnpm --filter @paneli/db db:generate   # migraciones Drizzle (necesita DATABASE_
 - ✅ Metodología — CLAUDE.md vivo + Vitest + CI (typecheck + tests).
 - ✅ Dominio con tests (CI verde): `entitlements`, `service-types`, `placement`
   (scheduler), `tenancy` (árbol de tenants + scoping `canAccess`/`subtree`).
-- 🚧 Fase 2 — falta la capa de app: `apps/control-plane` (Hono) con auth
-  multi-tenant (better-auth) y middleware de scoping que use `TenantTree`, sobre
-  `packages/db`. Pendiente: adaptador de Database (puerto) Postgres/Neon.
+- 🚧 Fase 2 — `apps/control-plane` (Hono) con **scoping multi-tenant** (TenantTree
+  vía `assertAccess`/`scopeTenantIds`), app factory con DI, tests HTTP en memoria
+  (`app.request()`). Adaptador Postgres del puerto Database en `@paneli/db`
+  (`createPostgresDb`). **Pendiente:** auth real better-auth + wiring DB +
+  test de integración contra Postgres en CI.
 - ⏭️ Fase 3 — comercial + provisioning (planes, suscripciones, scheduler→drivers,
   billing `manual`+MercadoPago).
 
