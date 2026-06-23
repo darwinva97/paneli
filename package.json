@@ -16,6 +16,8 @@
     "vitest": "^2.1.0"
   },
   "pnpm": {
-    "ignoredBuiltDependencies": ["esbuild"]
+    "overrides": {
+      "esbuild": "0.21.5"
+    }
   }
 }
