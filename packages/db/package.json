@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.0",
+    "@paneli/core": "workspace:*",
     "drizzle-orm": "^0.36.0",
     "pg": "^8.13.0"
   },

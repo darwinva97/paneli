@@ -115,9 +115,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   `entitlements`/`placement`/`tenancy`, el núcleo que decide TODO está cerrado.
   + `executor` (`executePlan`: corre el plan despachando por placement a handlers
   inyectados, aísla fallos) + `billing` (`buildInvoice`/`prorate`/dunning).
-  `@paneli/drivers` con gateway `manual`. **Pendiente Fase 3:** drivers reales
-  (agente Bezenti, managed providers, MercadoPago), builder de planes en API,
-  wiring del flujo compra→provisioning.
+  `@paneli/drivers` con gateway `manual`. **`subscribe`** (`subscribeAndProvision`:
+  alta end-to-end pura con deps inyectadas — plan→suscripción→factura→cobro→activa
+  →plan provisioning→executePlan→persiste). `@paneli/db` repos del alta
+  (loadPlan/createSubscription/createInvoice/createResources…) + **test de
+  integración del alta completa contra Postgres**. **Pendiente Fase 3:** ruta HTTP
+  de alta en control-plane (wire real), drivers `agent:email/db/dns` + MercadoPago,
+  builder de planes en API.
 - ⏭️ Auth real (better-auth) + entrypoint del runtime + panel (UI).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela

@@ -3,9 +3,17 @@
  * DATABASE_URL (en CI hay un servicio Postgres; en local se omite).
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { eq } from "drizzle-orm";
+import { subscribeAndProvision } from "@paneli/core";
 import { createPostgresDb } from "./client";
-import { tenants, users, plans, subscriptions } from "./schema";
-import { subscriptionsRepo, listTenants } from "./repos";
+import {
+  tenants, users, plans, subscriptions, planEntitlements, subscriptionEntitlements,
+  invoices, resources, nodes, nodeCapabilities,
+} from "./schema";
+import {
+  subscriptionsRepo, listTenants, loadPlanWithEntitlements, createSubscription,
+  saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
+} from "./repos";
 
 const url = process.env["DATABASE_URL"];
 
@@ -63,5 +71,79 @@ describe.skipIf(!url)("subscriptionsRepo (integración Postgres)", () => {
     expect(rows).toHaveLength(4);
     expect(byId[T.owner]).toBeNull();
     expect(byId[T.X1]).toBe(T.X);
+  });
+});
+
+const A = {
+  tenant: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  node: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  plan: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+};
+
+describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () => {
+  const db = createPostgresDb(url as string);
+
+  beforeAll(async () => {
+    for (const t of [resources, subscriptionEntitlements, invoices, subscriptions, planEntitlements, plans, nodeCapabilities, nodes, tenants, users]) {
+      await db.delete(t);
+    }
+    await db.insert(users).values({ id: "altu", email: "alt@test.dev" });
+    await db.insert(tenants).values({ id: A.tenant, parentId: null, kind: "owner", name: "T" });
+    await db.insert(nodes).values({ id: A.node, tenantId: A.tenant, name: "n1", region: "sa-east", status: "ready", diskGbTotal: 100, ramMbTotal: 8000 });
+    await db.insert(nodeCapabilities).values({ nodeId: A.node, serviceType: "web" });
+    await db.insert(plans).values({ id: A.plan, tenantId: A.tenant, name: "Negocio", price: "49" });
+    await db.insert(planEntitlements).values([
+      { planId: A.plan, serviceType: "web", limits: { sites: 10, diskMb: 20000 } },
+      { planId: A.plan, serviceType: "object-storage", limits: { buckets: 1, storageGb: 50 } },
+    ]);
+  });
+
+  afterAll(async () => {
+    await (db as unknown as { $client: { end: () => Promise<void> } }).$client.end();
+  });
+
+  it("pago OK persiste suscripción activa + factura + entitlements + recursos", async () => {
+    const deps = {
+      loadPlan: (id: string) => loadPlanWithEntitlements(db, id),
+      createSubscription: (i: { tenantId: string; customerId: string; planId: string }) => createSubscription(db, i),
+      saveEntitlements: (sid: string, eff: Record<string, unknown>) => saveSubscriptionEntitlements(db, sid, eff as never),
+      createInvoice: (i: { subscriptionId: string; tenantId: string; total: number; currency: string; lines: unknown }) => createInvoice(db, i),
+      setSubscriptionStatus: (id: string, s: string) => setSubscriptionStatus(db, id, s),
+      candidates: async () => [{ id: A.node, region: "sa-east", capabilities: ["web"], freeDiskMb: 50000, freeRamMb: 8000 }],
+      saveResources: (sid: string, rs: never[]) => createResources(db, sid, rs),
+      gateway: {
+        kind: "test",
+        charge: async () => ({ txnId: "t", status: "paid" as const }),
+        refund: async () => {},
+        parseWebhook: async () => ({ type: "none" }),
+      },
+      provision: {
+        onNode: async () => ({ externalRef: "web-ext" }),
+        onManaged: async () => ({ externalRef: "bucket-ext" }),
+        onDedicated: async () => ({ externalRef: "x", nodeId: "y" }),
+        onAutoscale: async () => ({ externalRef: "x", nodeId: "y" }),
+      },
+      preferredRegion: "sa-east",
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const res = await subscribeAndProvision(deps as any, { tenantId: A.tenant, customerId: "altu", planId: A.plan });
+
+    expect(res.status).toBe("active");
+
+    const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.id, res.subscriptionId));
+    expect(sub?.status).toBe("active");
+
+    const invs = await db.select().from(invoices).where(eq(invoices.subscriptionId, res.subscriptionId));
+    expect(invs).toHaveLength(1);
+
+    const ents = await db.select().from(subscriptionEntitlements).where(eq(subscriptionEntitlements.subscriptionId, res.subscriptionId));
+    expect(ents).toHaveLength(2);
+
+    const rs = await db.select().from(resources).where(eq(resources.subscriptionId, res.subscriptionId));
+    expect(rs.map((r) => r.serviceType).sort()).toEqual(["object-storage", "web"]);
+    const webRes = rs.find((r) => r.serviceType === "web");
+    expect(webRes?.nodeId).toBe(A.node);
+    expect(webRes?.externalRef).toBe("web-ext");
   });
 });

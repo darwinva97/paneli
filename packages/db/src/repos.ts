@@ -3,13 +3,100 @@
  * (TenantTree.subtree) y el repo acota la query. El control plane consume esto
  * como su puerto `Repo` (compatibilidad estructural, sin acoplar db→control-plane).
  */
-import { inArray } from "drizzle-orm";
+import { inArray, eq } from "drizzle-orm";
+import type {
+  LoadedPlan, ServiceTypeKey, Limits, EffectiveEntitlements, ProvisionedResource,
+} from "@paneli/core";
 import type { Db } from "./client";
-import { subscriptions, tenants } from "./schema";
+import {
+  subscriptions, tenants, plans, planEntitlements, subscriptionEntitlements, invoices, resources,
+} from "./schema";
 
 /** Todos los tenants (id+parentId) para construir el TenantTree (scoping). */
 export async function listTenants(db: Db): Promise<{ id: string; parentId: string | null }[]> {
   return db.select({ id: tenants.id, parentId: tenants.parentId }).from(tenants);
+}
+
+// ── Repos del alta (implementan las deps de subscribeAndProvision) ────────────
+
+export async function loadPlanWithEntitlements(db: Db, planId: string): Promise<LoadedPlan> {
+  const [p] = await db.select().from(plans).where(eq(plans.id, planId));
+  if (!p) throw new Error(`plan no encontrado: ${planId}`);
+  const ents = await db
+    .select({ serviceType: planEntitlements.serviceType, limits: planEntitlements.limits })
+    .from(planEntitlements)
+    .where(eq(planEntitlements.planId, planId));
+  return {
+    id: p.id,
+    tenantId: p.tenantId,
+    name: p.name,
+    price: Number(p.price),
+    currency: p.currency,
+    entitlements: ents.map((e) => ({
+      serviceType: e.serviceType as ServiceTypeKey,
+      limits: (e.limits ?? {}) as Limits,
+    })),
+  };
+}
+
+export async function createSubscription(
+  db: Db,
+  i: { tenantId: string; customerId: string; planId: string },
+): Promise<{ id: string }> {
+  const [row] = await db.insert(subscriptions).values(i).returning({ id: subscriptions.id });
+  return { id: row!.id };
+}
+
+export async function saveSubscriptionEntitlements(
+  db: Db,
+  subscriptionId: string,
+  eff: EffectiveEntitlements,
+): Promise<void> {
+  const rows = Object.entries(eff)
+    .filter(([, limits]) => limits)
+    .map(([serviceType, limits]) => ({ subscriptionId, serviceType, effectiveLimits: limits as Limits }));
+  if (rows.length) await db.insert(subscriptionEntitlements).values(rows);
+}
+
+export async function createInvoice(
+  db: Db,
+  i: { subscriptionId: string; tenantId: string; total: number; currency: string; lines: unknown },
+): Promise<{ id: string }> {
+  const [row] = await db
+    .insert(invoices)
+    .values({
+      subscriptionId: i.subscriptionId,
+      tenantId: i.tenantId,
+      amount: String(i.total),
+      currency: i.currency,
+      lines: i.lines,
+      status: "open",
+    })
+    .returning({ id: invoices.id });
+  return { id: row!.id };
+}
+
+export async function setSubscriptionStatus(db: Db, id: string, status: string): Promise<void> {
+  // El caller (máquina de estados) solo pasa estados válidos del enum.
+  await db.update(subscriptions).set({ status: status as "active" }).where(eq(subscriptions.id, id));
+}
+
+export async function createResources(
+  db: Db,
+  subscriptionId: string,
+  list: ProvisionedResource[],
+): Promise<void> {
+  if (list.length === 0) return;
+  await db.insert(resources).values(
+    list.map((r) => ({
+      subscriptionId,
+      serviceType: r.serviceType,
+      driver: r.driver,
+      status: (r.status === "active" ? "active" : "error") as "active" | "error",
+      nodeId: r.nodeId ?? null,
+      externalRef: r.externalRef ?? null,
+    })),
+  );
 }
 
 export function subscriptionsRepo(db: Db) {
