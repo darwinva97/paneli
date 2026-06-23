@@ -2,11 +2,12 @@ import { describe, it, expect } from "vitest";
 import { loginView, dashboardView, roleLabel } from "./panel";
 
 describe("panel — vistas", () => {
-  it("loginView tiene el formulario con selector de rol", () => {
+  it("loginView tiene el formulario de email/contraseña", () => {
     const h = loginView("Paneli");
     expect(h).toContain("<form");
-    expect(h).toContain('name="role"');
-    expect(h).toContain("owner_admin");
+    expect(h).toContain('name="email"');
+    expect(h).toContain('name="password"');
+    expect(h).toContain("/api/auth/sign-in/email");
   });
 
   it("dashboard owner muestra la vista global y los tenants del alcance", () => {
