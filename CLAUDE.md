@@ -128,7 +128,12 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   parseWebhook→paid/failed). `agent:web`. **DESPLEGADO en CF Workers + Neon.**
   **Pendiente:** ruta HTTP de alta + webhook MercadoPago en control-plane, drivers
   `agent:email/db/dns`, builder de planes en API.
-- ⏭️ Auth real (better-auth) + panel (UI).
+- ✅ **Panel (frontend v1)** — server-rendered en el Worker (`apps/control-plane/
+  src/panel.ts`): login demo por cookie + dashboard role-aware (owner ve todo,
+  reseller su subárbol, cliente lo suyo) usando scoping; `/panel/seed` siembra
+  demo. Vistas puras con tests. **Pendiente:** auth real (better-auth),
+  white-label por tenant, evolucionar a SPA si hace falta.
+- ⏭️ Auth real (better-auth) + más vistas (crear plan, alta, métricas).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

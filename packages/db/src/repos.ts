@@ -99,6 +99,38 @@ export async function createResources(
   );
 }
 
+// ── Datos demo para el panel (jerarquía owner → reseller → clientes) ──────────
+export const DEMO = {
+  owner: "10000000-0000-0000-0000-000000000000",
+  reseller: "20000000-0000-0000-0000-000000000000",
+  plan: "30000000-0000-0000-0000-000000000000",
+};
+
+/** Siembra una jerarquía demo si no existe ya. Idempotente. */
+export async function seedDemo(db: Db): Promise<boolean> {
+  const [ex] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, DEMO.owner));
+  if (ex) return false;
+  await db
+    .insert(users)
+    .values([
+      { id: "demo-a", email: "a@demo.dev" },
+      { id: "demo-b", email: "b@demo.dev" },
+      { id: "demo-c", email: "c@demo.dev" },
+    ])
+    .onConflictDoNothing();
+  await db.insert(tenants).values([
+    { id: DEMO.owner, parentId: null, kind: "owner", name: "Bezenti (Owner)" },
+    { id: DEMO.reseller, parentId: DEMO.owner, kind: "reseller", name: "Reseller Uno" },
+  ]);
+  await db.insert(plans).values({ id: DEMO.plan, tenantId: DEMO.owner, name: "Negocio", price: "49" });
+  await db.insert(subscriptions).values([
+    { tenantId: DEMO.owner, customerId: "demo-a", planId: DEMO.plan, status: "active" },
+    { tenantId: DEMO.owner, customerId: "demo-b", planId: DEMO.plan, status: "active" },
+    { tenantId: DEMO.reseller, customerId: "demo-c", planId: DEMO.plan, status: "active" },
+  ]);
+  return true;
+}
+
 export function subscriptionsRepo(db: Db) {
   return {
     async listSubscriptions(tenantIds: string[]): Promise<{ id: string; tenantId: string }[]> {

@@ -60,4 +60,17 @@ describe("control-plane / scoping vía HTTP", () => {
     const body = (await res.json()) as { subscriptions: { tenantId: string }[] };
     expect(body.subscriptions.map((s) => s.tenantId).sort()).toEqual(["X", "X1"]);
   });
+
+  it("GET /panel/login devuelve el HTML del panel", async () => {
+    const res = await app.request("/panel/login");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(await res.text()).toContain("<form");
+  });
+
+  it("GET /panel sin sesión redirige al login", async () => {
+    const res = await app.request("/panel");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/panel/login");
+  });
 });
