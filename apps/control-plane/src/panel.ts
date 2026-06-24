@@ -25,6 +25,7 @@ export interface DashboardData {
   brandName: string;
   role: string;
   tenantId: string;
+  counts: { sites: number; emails: number; domains: number; vps: number };
   scopeTenants: string[];
   subscriptions: { id: string; tenantId: string }[];
 }
@@ -56,7 +57,13 @@ button.danger{background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:4px
 .side .sm{display:block;padding:8px 10px;border-radius:8px;color:#374151;text-decoration:none;font-size:14px}
 .side a.sm:hover{background:#eef2ff}.side .sm.active{background:#eff6ff;color:#2563eb;font-weight:600}
 .side .sm.muted{color:#9ca3af}.soon{font-size:10px;background:#f3f4f6;color:#6b7280;border-radius:6px;padding:0 5px;margin-left:4px}
-.content{flex:1;min-width:0}.crumb{font-size:13px;color:#6b7280;margin:0 0 12px}.crumb a{color:#2563eb;text-decoration:none}`;
+.content{flex:1;min-width:0}.crumb{font-size:13px;color:#6b7280;margin:0 0 12px}.crumb a{color:#2563eb;text-decoration:none}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 0 16px}
+.modcard{display:block;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;text-decoration:none;color:#0b1b34}
+.modcard:hover{border-color:#bfdbfe;box-shadow:0 1px 6px rgba(37,99,235,.08)}
+.modcount{font-size:28px;font-weight:700;line-height:1}.modlabel{color:#6b7280;font-size:13px;margin-top:6px}
+.qbtn{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;text-decoration:none;color:#2563eb;font-size:14px}
+.qbtn:hover{background:#eff6ff}@media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}}`;
 
 export function layout(title: string, brand: string, body: string): string {
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — ${brand}</title><style>${STYLE}</style></head><body><header><span class="brand">${brand}</span><span class="muted" style="color:#cbd5e1">${title}</span></header><main>${body}</main></body></html>`;
@@ -101,6 +108,24 @@ export function dashboardView(d: DashboardData): string {
     d.role === "owner_admin" ? "Ves todos los resellers y sus clientes (directos e indirectos)."
     : d.role === "reseller_admin" ? "Ves tu propio tenant y tus clientes."
     : "Ves tus servicios.";
+
+  const modCard = (label: string, count: number, href: string) =>
+    `<a class="modcard" href="${href}"><div class="modcount">${count}</div><div class="modlabel">${label}</div></a>`;
+  const summary = `<div class="grid">
+${modCard("Sitios web", d.counts.sites, "/panel/sites")}
+${modCard("Emails", d.counts.emails, "/panel/emails")}
+${modCard("Dominios", d.counts.domains, "/panel/domains")}
+${modCard("VPS", d.counts.vps, "/panel/vps")}
+</div>`;
+
+  const quick = `<div class="card"><h2>Accesos rápidos</h2>
+<a class="qbtn" href="/panel/sites">Administrar sitios</a>
+<a class="qbtn" href="/panel/emails">Administrar correo</a>
+<a class="qbtn" href="/panel/domains">Dominios</a>
+<a class="qbtn" href="/panel/vps">VPS</a></div>`;
+
+  // Vista de administración (owner/reseller): alcance de tenants + suscripciones.
+  const isAdmin = d.role === "owner_admin" || d.role === "reseller_admin";
   const tenantRows = d.scopeTenants
     .map((t) => `<tr><td><code>${t}</code>${t === d.tenantId ? ' <span class="pill">tú</span>' : ""}</td></tr>`)
     .join("");
@@ -109,16 +134,23 @@ export function dashboardView(d: DashboardData): string {
         .map((s) => `<tr><td><code>${s.id.slice(0, 8)}…</code></td><td><code>${s.tenantId.slice(0, 8)}…</code></td></tr>`)
         .join("")
     : `<tr><td colspan="2" class="muted">Sin suscripciones todavía</td></tr>`;
-  const body = `<div style="display:flex;justify-content:space-between;align-items:center">
+  const adminCards = isAdmin
+    ? `<div class="card"><h2>Tenants en tu alcance (${d.scopeTenants.length})</h2>
+<table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
+<div class="card"><h2>Clientes / suscripciones (${d.subscriptions.length})</h2>
+<table><thead><tr><th>Suscripción</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table></div>`
+    : "";
+
+  const body = `${topnav("home")}
+<div style="display:flex;justify-content:space-between;align-items:center">
 <h1>${heading}</h1>
 <span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:#2563eb">salir</a></span>
 </div>
 <p class="muted">${note}</p>
-<div class="card"><h2>Tenants en tu alcance (${d.scopeTenants.length})</h2>
-<table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
-<div class="card"><h2>Clientes / suscripciones (${d.subscriptions.length})</h2>
-<table><thead><tr><th>Suscripción</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table></div>`;
-  return layout("Panel", d.brandName, body);
+${summary}
+${quick}
+${adminCards}`;
+  return layout("Inicio", d.brandName, body);
 }
 
 // ── Módulo "Sitios web" (loop de hosting compartido; docs/08) ──────────────────

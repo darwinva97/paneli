@@ -140,11 +140,27 @@ export function createApp(deps: AppDeps) {
     } catch {
       // id de tenant inválido o DB vacía: dashboard sin suscripciones
     }
+    // Conteos por módulo (resumen del Inicio); 0 si el repo no expone el método.
+    const countOf = async (fn?: (ids: string[]) => Promise<unknown[]>): Promise<number> => {
+      if (!fn) return 0;
+      try {
+        return (await fn(scope)).length;
+      } catch {
+        return 0;
+      }
+    };
+    const [sites, emails, domains, vps] = await Promise.all([
+      countOf(deps.repo.listWebResources),
+      countOf(deps.repo.listEmailResources),
+      countOf(deps.repo.listDomainResources),
+      countOf(deps.repo.listVpsResources),
+    ]);
     return c.html(
       dashboardView({
         brandName: brand(),
         role: actor.role,
         tenantId: actor.tenantId,
+        counts: { sites, emails, domains, vps },
         scopeTenants: scope,
         subscriptions,
       }),
