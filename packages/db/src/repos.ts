@@ -227,6 +227,51 @@ export const ensureSampleWebAccount = (db: Db, tenantId: string, userId: string)
 export const ensureSampleEmailAccount = (db: Db, tenantId: string, userId: string) =>
   ensureSampleResource(db, tenantId, userId, "email", "agent:email", "mail");
 
+export const listDomainResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "domain");
+export const getDomainResource = (db: Db, resourceId: string, tenantIds: string[]) =>
+  getResourceOfType(db, resourceId, tenantIds, "domain");
+
+/** Registra (simulado) un dominio en el portafolio del tenant. Los dominios son
+ *  globalmente únicos (un registrante): si ya existe en otro tenant → `taken`. Si
+ *  ya es tuyo, idempotente. externalRef = el nombre del dominio (clave única). */
+export async function registerDomain(
+  db: Db,
+  tenantId: string,
+  userId: string,
+  domain: string,
+): Promise<{ id: string; taken: boolean }> {
+  const [g] = await db
+    .select({ id: resources.id, owner: subscriptions.tenantId })
+    .from(resources)
+    .innerJoin(subscriptions, eq(resources.subscriptionId, subscriptions.id))
+    .where(and(eq(resources.serviceType, "domain"), eq(resources.externalRef, domain)))
+    .limit(1);
+  if (g) return { id: g.id, taken: g.owner !== tenantId };
+
+  const [found] = await db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(eq(subscriptions.tenantId, tenantId))
+    .limit(1);
+  let subId = found?.id;
+  if (!subId) {
+    const [plan] = await db
+      .insert(plans)
+      .values({ tenantId, name: "Dominios (ejemplo)", price: "0" })
+      .returning({ id: plans.id });
+    const [newSub] = await db
+      .insert(subscriptions)
+      .values({ tenantId, customerId: userId, planId: plan!.id, status: "active" })
+      .returning({ id: subscriptions.id });
+    subId = newSub!.id;
+  }
+  const [res] = await db
+    .insert(resources)
+    .values({ subscriptionId: subId!, serviceType: "domain", driver: "registrar:demo", status: "active", externalRef: domain })
+    .returning({ id: resources.id });
+  return { id: res!.id, taken: false };
+}
+
 // ── Datos demo para el panel (jerarquía owner → reseller → clientes) ──────────
 export const DEMO = {
   owner: "10000000-0000-0000-0000-000000000000",
@@ -284,5 +329,7 @@ export function subscriptionsRepo(db: Db) {
     getWebResource: (resourceId: string, tenantIds: string[]) => getWebResource(db, resourceId, tenantIds),
     listEmailResources: (tenantIds: string[]) => listEmailResources(db, tenantIds),
     getEmailResource: (resourceId: string, tenantIds: string[]) => getEmailResource(db, resourceId, tenantIds),
+    listDomainResources: (tenantIds: string[]) => listDomainResources(db, tenantIds),
+    getDomainResource: (resourceId: string, tenantIds: string[]) => getDomainResource(db, resourceId, tenantIds),
   };
 }

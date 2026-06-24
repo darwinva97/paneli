@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
-  emailsIndexView, emailContextView,
+  emailsIndexView, emailContextView, domainsIndexView, domainContextView,
 } from "./panel";
 
 describe("panel — vistas", () => {
@@ -191,5 +191,50 @@ describe("panel — módulo Emails (vistas)", () => {
     expect(h).toContain("hola@x.com");
     expect(h).toContain('action="/panel/emails/e1/mailboxes"');
     expect(h).toContain("Reenviadores"); // submódulo en el sidebar contextual
+  });
+});
+
+describe("panel — módulo Dominios (vistas)", () => {
+  it("domainsIndexView: portafolio + registro; mensaje opcional", () => {
+    const h = domainsIndexView({
+      brandName: "Paneli",
+      role: "customer",
+      tenantId: "t1",
+      accounts: [{ id: "d1", label: "midominio.com", status: "active" }],
+    });
+    expect(h).toContain("Dominios");
+    expect(h).toContain('href="/panel/domains/d1"');
+    expect(h).toContain('action="/panel/domains/register"');
+    const msg = domainsIndexView({
+      brandName: "Paneli",
+      role: "customer",
+      tenantId: "t1",
+      accounts: [],
+      message: "El dominio x no está disponible.",
+    });
+    expect(msg).toContain("no está disponible");
+  });
+
+  it("domainContextView en ?m=contacts muestra contactos y formulario", () => {
+    const h = domainContextView({
+      brandName: "Paneli",
+      account: { id: "d1", label: "midominio.com", status: "active", externalRef: "midominio.com" },
+      active: "contacts",
+      contacts: [{ name: "Juan", email: "j@x.com", phone: "" }],
+    });
+    expect(h).toContain("Perfiles de contacto (1)");
+    expect(h).toContain("Juan");
+    expect(h).toContain('action="/panel/domains/d1/contacts"');
+  });
+
+  it("domainContextView en ?m=dns reutiliza el editor de zona", () => {
+    const h = domainContextView({
+      brandName: "Paneli",
+      account: { id: "d1", label: "midominio.com", status: "active", externalRef: "midominio.com" },
+      active: "dns",
+      dnsRecords: [{ id: "x", type: "A", name: "@", value: "1.2.3.4", ttl: 3600, priority: 0 }],
+    });
+    expect(h).toContain("Registros DNS (1)");
+    expect(h).toContain('action="/panel/domains/d1/dns"');
   });
 });

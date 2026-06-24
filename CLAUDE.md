@@ -151,8 +151,12 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   (Catch-all/Registros ⏭️). Drivers `agent:email` (real) + `db:email` (persistente
   en `resource_items`); `resolveEmailManager` en el worker. `/panel/emails` (índice)
   → `/panel/emails/:id?m=<submódulo>`. Nav principal Inicio/Sitios web/Emails.
+- 🚧 **Módulo Dominios (panel de cliente)** — `docs/09`. Recurso Tipo `domain`;
+  `DomainManager` (`core/domains.ts`): **DNS** (reusa `DnsOps`) + **Contactos** ✅
+  (Transferencia ⏭️). Driver `db:domain`; `registerDomain` (registro simulado con
+  unicidad global). `/panel/domains` (portafolio+registro) + nav Inicio/Sitios/Emails/Dominios.
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
-  white-label por tenant. Módulos Dominios/VPS = specs 09/11. Hacerlo real = Nodo+agente.
+  white-label por tenant. Módulo VPS = spec 11. Hacerlo real = Nodo+agente / registrador.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

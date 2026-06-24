@@ -13,7 +13,7 @@ import {
 import {
   subscriptionsRepo, listTenants, loadPlanWithEntitlements, createSubscription,
   saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
-  listWebResources, getWebResource, ensureSampleWebAccount,
+  listWebResources, getWebResource, ensureSampleWebAccount, registerDomain, listDomainResources,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -170,5 +170,22 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     const after = await listWebResources(db, [A.tenant]);
     expect(after).toHaveLength(before.length); // no creó una nueva
     expect(before.map((r) => r.id)).toContain(id);
+  });
+
+  it("registerDomain: registra, es idempotente, y marca 'taken' para otro tenant", async () => {
+    const r1 = await registerDomain(db, A.tenant, "altu", "miweb.com");
+    expect(r1.taken).toBe(false);
+    const r2 = await registerDomain(db, A.tenant, "altu", "miweb.com"); // idempotente
+    expect(r2.id).toBe(r1.id);
+    expect(r2.taken).toBe(false);
+
+    // Otro tenant intenta el mismo dominio → no disponible (unicidad global).
+    const other = "88888888-8888-8888-8888-888888888888";
+    await db.insert(tenants).values({ id: other, parentId: null, kind: "owner", name: "Other" });
+    const r3 = await registerDomain(db, other, "altu", "miweb.com");
+    expect(r3.taken).toBe(true);
+
+    expect((await listDomainResources(db, [A.tenant])).some((d) => d.label === "miweb.com")).toBe(true);
+    expect(await listDomainResources(db, [other])).toEqual([]);
   });
 });

@@ -6,5 +6,6 @@ export * from "./client-neon";
 export * from "./repos";
 export * from "./resource-items";
 export * from "./email-items";
+export * from "./domain-items";
 import * as schema from "./schema";
 export { schema };

@@ -96,7 +96,9 @@ function fileOps(db: Db): FileOps {
   };
 }
 
-function dnsOps(db: Db): DnsOps {
+/** DnsOps genérico sobre `resource_items` (clave = externalRef). Reutilizado por
+ *  los recursos `web` y `domain` (el editor de zona es el mismo). */
+export function dbDnsOps(db: Db): DnsOps {
   return {
     async listRecords(_ctx, ref) {
       const rows = await db
@@ -212,7 +214,7 @@ export function dbWebManagement(db: Db): ManagementDriver {
     apps: appOps(db),
     databases: databaseOps(db),
     files: fileOps(db),
-    dns: dnsOps(db),
+    dns: dbDnsOps(db),
     ssl: sslOps(db),
   };
 }

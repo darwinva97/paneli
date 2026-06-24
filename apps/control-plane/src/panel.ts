@@ -5,9 +5,9 @@
  */
 
 import {
-  WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES,
+  WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES, DOMAIN_SUBMODULES,
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
-  type Mailbox, type Forwarder, type EmailAlias,
+  type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
 } from "@paneli/core";
 
 export interface PanelActor {
@@ -129,6 +129,7 @@ function topnav(active: string): string {
     ["home", "Inicio", "/panel"],
     ["sites", "Sitios web", "/panel/sites"],
     ["emails", "Emails", "/panel/emails"],
+    ["domains", "Dominios", "/panel/domains"],
   ];
   return `<nav class="topnav">${items
     .map(([k, l, h]) => `<a href="${h}"${k === active ? ' class="on"' : ""}>${l}</a>`)
@@ -202,7 +203,7 @@ export function siteContextView(d: {
         : d.active === "files"
           ? filesPanel(d.account, d.ftpAccounts ?? [], d.fileManagerUrl ?? "")
           : d.active === "dns"
-            ? dnsPanel(d.account, d.dnsRecords ?? [])
+            ? dnsPanel(`/panel/sites/${d.account.id}`, d.dnsRecords ?? [])
             : d.active === "ssl"
               ? sslPanel(d.account, d.sslCertificates ?? [])
               : d.active === "panel"
@@ -280,13 +281,13 @@ function filesPanel(account: WebAccountView, ftp: FtpAccount[], fileManagerUrl: 
 <div style="margin-top:12px"><button>Crear FTP</button></div></form></div>`;
 }
 
-function dnsPanel(account: WebAccountView, records: DnsRecord[]): string {
+function dnsPanel(basePath: string, records: DnsRecord[]): string {
   const rows = records.length
     ? records
         .map(
           (r) =>
             `<tr><td><span class="pill">${esc(r.type)}</span></td><td><code>${esc(r.name)}</code></td><td><code>${esc(r.value)}</code></td><td>${r.ttl}</td><td>${r.priority || "—"}</td>` +
-            `<td style="text-align:right"><form method="post" action="/panel/sites/${account.id}/dns/${encodeURIComponent(r.id)}/delete" onsubmit="return confirm('¿Borrar registro?')"><button class="danger">Borrar</button></form></td></tr>`,
+            `<td style="text-align:right"><form method="post" action="${basePath}/dns/${encodeURIComponent(r.id)}/delete" onsubmit="return confirm('¿Borrar registro?')"><button class="danger">Borrar</button></form></td></tr>`,
         )
         .join("")
     : `<tr><td colspan="6" class="muted">Sin registros. Crea el primero abajo.</td></tr>`;
@@ -294,7 +295,7 @@ function dnsPanel(account: WebAccountView, records: DnsRecord[]): string {
   return `<div class="card"><h2>Registros DNS (${records.length})</h2>
 <table><thead><tr><th>Tipo</th><th>Nombre</th><th>Valor</th><th>TTL</th><th>Prio</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
 <div class="card"><h2>Crear registro</h2>
-<form method="post" action="/panel/sites/${account.id}/dns">
+<form method="post" action="${basePath}/dns">
 <label>Tipo</label><select name="type">${opts}</select>
 <label>Nombre</label><input name="name" type="text" placeholder="@ o subdominio" style="width:320px" required>
 <label>Valor</label><input name="value" type="text" placeholder="1.2.3.4 / destino" style="width:320px" required>
@@ -469,4 +470,90 @@ function aliasesPanel(account: WebAccountView, aliases: EmailAlias[]): string {
 <label>Alias</label><input name="alias" type="email" placeholder="info@midominio.com" style="width:320px" required>
 <label>Buzón destino</label><input name="target" type="email" placeholder="hola@midominio.com" style="width:320px" required>
 <div style="margin-top:12px"><button>Crear alias</button></div></form></div>`;
+}
+
+// ── Módulo "Dominios" (panel de cliente) ───────────────────────────────────────
+
+/** Nivel 2: portafolio + registro (simulado). */
+export function domainsIndexView(d: {
+  brandName: string;
+  role: string;
+  tenantId: string;
+  accounts: WebAccountView[];
+  message?: string;
+}): string {
+  const rows = d.accounts.length
+    ? d.accounts
+        .map(
+          (a) =>
+            `<tr><td><a href="/panel/domains/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="2" class="muted">Tu portafolio está vacío. Registra un dominio abajo.</td></tr>`;
+  const msg = d.message ? `<p class="muted" style="color:#b91c1c">${esc(d.message)}</p>` : "";
+  const body = `${topnav("domains")}
+<h1>Dominios</h1>
+<p class="muted">Portafolio de dominios y registro.</p>
+<div class="card"><h2>Portafolio de dominios (${d.accounts.length})</h2>
+<table><thead><tr><th>Dominio</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Registrar un dominio <span class="muted" style="font-weight:400">(simulado)</span></h2>
+${msg}
+<form method="post" action="/panel/domains/register">
+<label>Dominio</label><input name="domain" type="text" placeholder="midominio.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Registrar</button></div></form></div>`;
+  return layout("Dominios", d.brandName, body);
+}
+
+/** Nivel 3: dominio seleccionado — sidebar contextual + submódulo. */
+export function domainContextView(d: {
+  brandName: string;
+  account: WebAccountView;
+  active: string;
+  dnsRecords?: DnsRecord[];
+  contacts?: ContactProfile[];
+}): string {
+  const side = DOMAIN_SUBMODULES.map((s) => {
+    if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
+    if (!s.ready) return `<span class="sm muted">${s.label}<span class="soon">pronto</span></span>`;
+    return `<a class="sm" href="/panel/domains/${d.account.id}?m=${s.key}">${s.label}</a>`;
+  }).join("");
+  const content =
+    d.active === "dns"
+      ? dnsPanel(`/panel/domains/${d.account.id}`, d.dnsRecords ?? [])
+      : d.active === "contacts"
+        ? contactsPanel(d.account, d.contacts ?? [])
+        : domainOverview(d.account);
+  const body = `${topnav("domains")}
+<p class="crumb"><a href="/panel/domains">Dominios</a> › <b>${esc(d.account.label)}</b></p>
+<div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
+  return layout(esc(d.account.label), d.brandName, body);
+}
+
+function domainOverview(account: WebAccountView): string {
+  return `<div class="card"><h2>Resumen del dominio</h2>
+<table>
+<tr><td class="muted">Dominio</td><td><code>${esc(account.externalRef ?? account.label)}</code></td></tr>
+<tr><td class="muted">Estado</td><td><span class="pill">${esc(account.status)}</span></td></tr>
+</table>
+<p class="muted">Registro simulado (sin registrador real conectado). El editor DNS y los contactos sí persisten.</p></div>`;
+}
+
+function contactsPanel(account: WebAccountView, contacts: ContactProfile[]): string {
+  const rows = contacts.length
+    ? contacts
+        .map(
+          (c) =>
+            `<tr><td>${esc(c.name)}</td><td><code>${esc(c.email)}</code></td><td class="muted">${esc(c.phone)}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/domains/${account.id}/contacts/${encodeURIComponent(c.name)}/delete" onsubmit="return confirm('¿Borrar contacto?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin perfiles de contacto. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Perfiles de contacto (${contacts.length})</h2>
+<table><thead><tr><th>Nombre</th><th>Email</th><th>Teléfono</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear perfil de contacto</h2>
+<form method="post" action="/panel/domains/${account.id}/contacts">
+<label>Nombre</label><input name="name" type="text" placeholder="Juan Pérez" style="width:320px" required>
+<label>Email</label><input name="email" type="email" placeholder="juan@correo.com" style="width:320px" required>
+<label>Teléfono (opcional)</label><input name="phone" type="text" placeholder="+51 999 999 999" style="width:320px">
+<div style="margin-top:12px"><button>Crear contacto</button></div></form></div>`;
 }

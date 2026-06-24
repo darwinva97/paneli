@@ -9,12 +9,13 @@ import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
   type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
   type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
+  type DomainManager, type ContactProfile,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
-  emailsIndexView, emailContextView, layout,
+  emailsIndexView, emailContextView, domainsIndexView, domainContextView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -45,6 +46,9 @@ export interface Repo {
   /** Recursos `email` del alcance (módulo Emails). */
   listEmailResources?(tenantIds: string[]): Promise<WebAccount[]>;
   getEmailResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
+  /** Recursos `domain` del alcance (módulo Dominios). */
+  listDomainResources?(tenantIds: string[]): Promise<WebAccount[]>;
+  getDomainResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
 }
 
 export interface AppDeps {
@@ -67,6 +71,10 @@ export interface AppDeps {
   resolveEmailManager?: (account: WebAccountCtx) => EmailManager;
   /** Crea (idempotente) un servicio de correo de ejemplo bajo el tenant. */
   ensureSampleEmailAccount?: (tenantId: string, userId: string) => Promise<string>;
+  /** Elige el DomainManager de un dominio. */
+  resolveDomainManager?: (account: WebAccountCtx) => DomainManager;
+  /** Registra (simulado) un dominio en el portafolio del tenant. */
+  registerDomain?: (tenantId: string, userId: string, domain: string) => Promise<{ id: string; taken: boolean }>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -567,6 +575,144 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/emails/${account.id}?m=aliases`);
+  });
+
+  // ── Módulo "Dominios" (panel de cliente) ────────────────────────────────────
+  const domainInScope = async (req: Request, id: string): Promise<WebAccountCtx | null> => {
+    const actor = await actorOf(req);
+    if (!actor || !deps.repo.getDomainResource) return null;
+    const tree = await deps.getTree();
+    return deps.repo.getDomainResource(id, tree.subtree(actor.tenantId));
+  };
+  const domCtx = (account: WebAccountCtx) => account.agent ?? EMPTY_AGENT;
+
+  app.get("/panel/domains", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!deps.repo.listDomainResources) return c.notFound();
+    const tree = await deps.getTree();
+    let accounts: WebAccount[] = [];
+    try {
+      accounts = await deps.repo.listDomainResources(tree.subtree(actor.tenantId));
+    } catch {
+      // DB vacía → portafolio vacío
+    }
+    const message = c.req.query("msg");
+    return c.html(
+      domainsIndexView({
+        brandName: brand(),
+        role: actor.role,
+        tenantId: actor.tenantId,
+        accounts,
+        ...(message ? { message } : {}),
+      }),
+    );
+  });
+
+  app.post("/panel/domains/register", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    const domain = String((await c.req.parseBody())["domain"] ?? "").trim().toLowerCase();
+    if (deps.registerDomain && domain) {
+      try {
+        const r = await deps.registerDomain(actor.tenantId, actor.userId, domain);
+        if (r.taken) {
+          return c.redirect(`/panel/domains?msg=${encodeURIComponent(`El dominio ${domain} no está disponible.`)}`);
+        }
+        return c.redirect(`/panel/domains/${r.id}`);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/domains");
+  });
+
+  app.get("/panel/domains/:id", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await domainInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const active = c.req.query("m") ?? "overview";
+    const mgr = deps.resolveDomainManager?.(account);
+    const ctx = domCtx(account);
+    let dnsRecords: DnsRecord[] = [];
+    let contacts: ContactProfile[] = [];
+    try {
+      if (active === "dns" && mgr?.dns) dnsRecords = await mgr.dns.listRecords(ctx, account.externalRef);
+      if (active === "contacts" && mgr?.contacts) contacts = await mgr.contacts.list(ctx, account.externalRef);
+    } catch {
+      // sin datos
+    }
+    return c.html(domainContextView({ brandName: brand(), account, active, dnsRecords, contacts }));
+  });
+
+  app.post("/panel/domains/:id/dns", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await domainInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveDomainManager?.(account)?.dns;
+    const f = await c.req.parseBody();
+    const type = String(f["type"] ?? "").trim();
+    const name = String(f["name"] ?? "").trim();
+    const value = String(f["value"] ?? "").trim();
+    const ttl = Number(f["ttl"] ?? 3600) || 3600;
+    const priority = Number(f["priority"] ?? 0) || 0;
+    if (ops && type && name && value) {
+      try {
+        await ops.createRecord(domCtx(account), account.externalRef, { type, name, value, ttl, priority });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/domains/${account.id}?m=dns`);
+  });
+
+  app.post("/panel/domains/:id/dns/:recordId/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await domainInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveDomainManager?.(account)?.dns;
+    if (ops) {
+      try {
+        await ops.deleteRecord(domCtx(account), account.externalRef, c.req.param("recordId"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/domains/${account.id}?m=dns`);
+  });
+
+  app.post("/panel/domains/:id/contacts", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await domainInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveDomainManager?.(account)?.contacts;
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const email = String(f["email"] ?? "").trim();
+    const phone = String(f["phone"] ?? "").trim();
+    if (ops && name && email) {
+      try {
+        await ops.create(domCtx(account), account.externalRef, { name, email, ...(phone ? { phone } : {}) });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/domains/${account.id}?m=contacts`);
+  });
+
+  app.post("/panel/domains/:id/contacts/:name/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await domainInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveDomainManager?.(account)?.contacts;
+    if (ops) {
+      try {
+        await ops.delete(domCtx(account), account.externalRef, c.req.param("name"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/domains/${account.id}?m=contacts`);
   });
 
   return app;
