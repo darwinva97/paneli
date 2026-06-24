@@ -18,3 +18,4 @@ export * from "./services/web-ssl-demo";
 export * from "./services/web-apps";
 export * from "./services/web-apps-demo";
 export * from "./services/web-management";
+export * from "./services/email-management";

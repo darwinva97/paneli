@@ -5,8 +5,9 @@
  */
 
 import {
-  WEB_SUBMODULES, APP_CATALOG,
+  WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES,
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
+  type Mailbox, type Forwarder, type EmailAlias,
 } from "@paneli/core";
 
 export interface PanelActor {
@@ -127,6 +128,7 @@ function topnav(active: string): string {
   const items: [string, string, string][] = [
     ["home", "Inicio", "/panel"],
     ["sites", "Sitios web", "/panel/sites"],
+    ["emails", "Emails", "/panel/emails"],
   ];
   return `<nav class="topnav">${items
     .map(([k, l, h]) => `<a href="${h}"${k === active ? ' class="on"' : ""}>${l}</a>`)
@@ -350,4 +352,121 @@ function accountSummary(account: WebAccountView, nSites: number): string {
 <tr><td class="muted">Estado</td><td><span class="pill">${esc(account.status)}</span></td></tr>
 <tr><td class="muted">Sitios</td><td>${nSites}</td></tr>
 </table></div>`;
+}
+
+// ── Módulo "Emails" (panel de cliente) ─────────────────────────────────────────
+
+/** Nivel 2: índice del módulo — servicios de correo del alcance. */
+export function emailsIndexView(d: {
+  brandName: string;
+  role: string;
+  tenantId: string;
+  accounts: WebAccountView[];
+}): string {
+  const rows = d.accounts.length
+    ? d.accounts
+        .map(
+          (a) =>
+            `<tr><td><a href="/panel/emails/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="2" class="muted">No hay servicios de correo en tu alcance todavía.</td></tr>`;
+  const starter =
+    d.accounts.length === 0
+      ? `<div class="card"><h2>Empieza aquí</h2>
+<p class="muted">Crea un servicio de correo de ejemplo para explorar los buzones (sin Nodo real todavía).</p>
+<form method="post" action="/panel/emails/sample"><button>Crear servicio de ejemplo</button></form></div>`
+      : "";
+  const body = `${topnav("emails")}
+<h1>Emails</h1>
+<p class="muted">Servicios de correo que puedes administrar. Entra a uno para gestionar sus buzones.</p>
+<div class="card"><h2>Todos los servicios (${d.accounts.length})</h2>
+<table><thead><tr><th>Servicio</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+${starter}`;
+  return layout("Emails", d.brandName, body);
+}
+
+/** Nivel 3: recurso de correo — sidebar contextual + submódulo activo. */
+export function emailContextView(d: {
+  brandName: string;
+  account: WebAccountView;
+  active: string;
+  mailboxes?: Mailbox[];
+  forwarders?: Forwarder[];
+  aliases?: EmailAlias[];
+}): string {
+  const side = EMAIL_SUBMODULES.map((s) => {
+    if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
+    if (!s.ready) return `<span class="sm muted">${s.label}<span class="soon">pronto</span></span>`;
+    return `<a class="sm" href="/panel/emails/${d.account.id}?m=${s.key}">${s.label}</a>`;
+  }).join("");
+  const content =
+    d.active === "mailboxes"
+      ? mailboxesPanel(d.account, d.mailboxes ?? [])
+      : d.active === "forwarders"
+        ? forwardersPanel(d.account, d.forwarders ?? [])
+        : d.active === "aliases"
+          ? aliasesPanel(d.account, d.aliases ?? [])
+          : `<div class="card"><p class="muted">Este submódulo llega en un próximo slice.</p></div>`;
+  const body = `${topnav("emails")}
+<p class="crumb"><a href="/panel/emails">Emails</a> › <b>${esc(d.account.label)}</b></p>
+<div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
+  return layout(esc(d.account.label), d.brandName, body);
+}
+
+function mailboxesPanel(account: WebAccountView, mailboxes: Mailbox[]): string {
+  const rows = mailboxes.length
+    ? mailboxes
+        .map(
+          (m) =>
+            `<tr><td><code>${esc(m.address)}</code></td><td>${m.quotaMb} MB</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/emails/${account.id}/mailboxes/${encodeURIComponent(m.address)}/delete" onsubmit="return confirm('¿Borrar ${esc(m.address)}?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin buzones. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Buzones (${mailboxes.length})</h2>
+<table><thead><tr><th>Dirección</th><th>Cuota</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear buzón</h2>
+<form method="post" action="/panel/emails/${account.id}/mailboxes">
+<label>Dirección</label><input name="address" type="email" placeholder="hola@midominio.com" style="width:320px" required>
+<label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
+<div style="margin-top:12px"><button>Crear buzón</button></div></form></div>`;
+}
+
+function forwardersPanel(account: WebAccountView, forwarders: Forwarder[]): string {
+  const rows = forwarders.length
+    ? forwarders
+        .map(
+          (f) =>
+            `<tr><td><code>${esc(f.from)}</code></td><td><code>${esc(f.to)}</code></td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/emails/${account.id}/forwarders/${encodeURIComponent(f.from)}/delete" onsubmit="return confirm('¿Borrar reenviador?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin reenviadores. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Reenviadores (${forwarders.length})</h2>
+<table><thead><tr><th>De</th><th>A</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear reenviador</h2>
+<form method="post" action="/panel/emails/${account.id}/forwarders">
+<label>De</label><input name="from" type="email" placeholder="ventas@midominio.com" style="width:320px" required>
+<label>A</label><input name="to" type="email" placeholder="destino@gmail.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Crear reenviador</button></div></form></div>`;
+}
+
+function aliasesPanel(account: WebAccountView, aliases: EmailAlias[]): string {
+  const rows = aliases.length
+    ? aliases
+        .map(
+          (a) =>
+            `<tr><td><code>${esc(a.alias)}</code></td><td><code>${esc(a.target)}</code></td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/emails/${account.id}/aliases/${encodeURIComponent(a.alias)}/delete" onsubmit="return confirm('¿Borrar alias?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin alias. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Alias (${aliases.length})</h2>
+<table><thead><tr><th>Alias</th><th>Buzón destino</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear alias</h2>
+<form method="post" action="/panel/emails/${account.id}/aliases">
+<label>Alias</label><input name="alias" type="email" placeholder="info@midominio.com" style="width:320px" required>
+<label>Buzón destino</label><input name="target" type="email" placeholder="hola@midominio.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Crear alias</button></div></form></div>`;
 }

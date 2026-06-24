@@ -8,10 +8,14 @@ import { Hono } from "hono";
 import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
   type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
+  type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
-import { loginView, dashboardView, sitesIndexView, siteContextView, layout } from "./panel";
+import {
+  loginView, dashboardView, sitesIndexView, siteContextView,
+  emailsIndexView, emailContextView, layout,
+} from "./panel";
 
 export interface SubscriptionRow {
   id: string;
@@ -38,6 +42,9 @@ export interface Repo {
   listWebResources?(tenantIds: string[]): Promise<WebAccount[]>;
   /** Un recurso `web` por id, acotado al alcance (null si fuera de alcance). */
   getWebResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
+  /** Recursos `email` del alcance (módulo Emails). */
+  listEmailResources?(tenantIds: string[]): Promise<WebAccount[]>;
+  getEmailResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
 }
 
 export interface AppDeps {
@@ -56,6 +63,10 @@ export interface AppDeps {
   resolveManager?: (account: WebAccountCtx) => ManagementDriver;
   /** Crea (idempotente) una cuenta de hosting de ejemplo bajo el tenant. */
   ensureSampleWebAccount?: (tenantId: string, userId: string) => Promise<string>;
+  /** Elige el EmailManager de un servicio de correo (agente real si tiene Nodo). */
+  resolveEmailManager?: (account: WebAccountCtx) => EmailManager;
+  /** Crea (idempotente) un servicio de correo de ejemplo bajo el tenant. */
+  ensureSampleEmailAccount?: (tenantId: string, userId: string) => Promise<string>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -400,6 +411,162 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/sites/${account.id}?m=apps`);
+  });
+
+  // ── Módulo "Emails" (panel de cliente) ──────────────────────────────────────
+  const emailInScope = async (req: Request, id: string): Promise<WebAccountCtx | null> => {
+    const actor = await actorOf(req);
+    if (!actor || !deps.repo.getEmailResource) return null;
+    const tree = await deps.getTree();
+    return deps.repo.getEmailResource(id, tree.subtree(actor.tenantId));
+  };
+  const emailOps = (account: WebAccountCtx) => deps.resolveEmailManager?.(account);
+  const emailCtx = (account: WebAccountCtx) => account.agent ?? EMPTY_AGENT;
+
+  app.get("/panel/emails", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!deps.repo.listEmailResources) return c.notFound();
+    const tree = await deps.getTree();
+    let accounts: WebAccount[] = [];
+    try {
+      accounts = await deps.repo.listEmailResources(tree.subtree(actor.tenantId));
+    } catch {
+      // DB vacía → índice vacío
+    }
+    return c.html(emailsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+  });
+
+  app.post("/panel/emails/sample", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (deps.ensureSampleEmailAccount) {
+      try {
+        await deps.ensureSampleEmailAccount(actor.tenantId, actor.userId);
+      } catch {
+        // vuelve al índice sin crear
+      }
+    }
+    return c.redirect("/panel/emails");
+  });
+
+  app.get("/panel/emails/:id", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const active = c.req.query("m") ?? "mailboxes";
+    const mgr = emailOps(account);
+    const ctx = emailCtx(account);
+    let mailboxes: Mailbox[] = [];
+    let forwarders: Forwarder[] = [];
+    let aliases: EmailAlias[] = [];
+    try {
+      if (active === "mailboxes" && mgr?.mailboxes) mailboxes = await mgr.mailboxes.list(ctx, account.externalRef);
+      if (active === "forwarders" && mgr?.forwarders) forwarders = await mgr.forwarders.list(ctx, account.externalRef);
+      if (active === "aliases" && mgr?.aliases) aliases = await mgr.aliases.list(ctx, account.externalRef);
+    } catch {
+      // sin Nodo/agente o error → contenido vacío
+    }
+    return c.html(emailContextView({ brandName: brand(), account, active, mailboxes, forwarders, aliases }));
+  });
+
+  app.post("/panel/emails/:id/mailboxes", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = emailOps(account)?.mailboxes;
+    const f = await c.req.parseBody();
+    const address = String(f["address"] ?? "").trim();
+    const password = String(f["password"] ?? "");
+    if (ops && address) {
+      try {
+        await ops.create(emailCtx(account), account.externalRef, { address, password });
+      } catch {
+        /* error del agente */
+      }
+    }
+    return c.redirect(`/panel/emails/${account.id}?m=mailboxes`);
+  });
+
+  app.post("/panel/emails/:id/mailboxes/:address/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = emailOps(account)?.mailboxes;
+    if (ops) {
+      try {
+        await ops.delete(emailCtx(account), account.externalRef, c.req.param("address"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/emails/${account.id}?m=mailboxes`);
+  });
+
+  app.post("/panel/emails/:id/forwarders", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = emailOps(account)?.forwarders;
+    const f = await c.req.parseBody();
+    const from = String(f["from"] ?? "").trim();
+    const to = String(f["to"] ?? "").trim();
+    if (ops && from && to) {
+      try {
+        await ops.create(emailCtx(account), account.externalRef, { from, to });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/emails/${account.id}?m=forwarders`);
+  });
+
+  app.post("/panel/emails/:id/forwarders/:from/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = emailOps(account)?.forwarders;
+    if (ops) {
+      try {
+        await ops.delete(emailCtx(account), account.externalRef, c.req.param("from"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/emails/${account.id}?m=forwarders`);
+  });
+
+  app.post("/panel/emails/:id/aliases", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = emailOps(account)?.aliases;
+    const f = await c.req.parseBody();
+    const alias = String(f["alias"] ?? "").trim();
+    const target = String(f["target"] ?? "").trim();
+    if (ops && alias && target) {
+      try {
+        await ops.create(emailCtx(account), account.externalRef, { alias, target });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/emails/${account.id}?m=aliases`);
+  });
+
+  app.post("/panel/emails/:id/aliases/:alias/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await emailInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = emailOps(account)?.aliases;
+    if (ops) {
+      try {
+        await ops.delete(emailCtx(account), account.externalRef, c.req.param("alias"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/emails/${account.id}?m=aliases`);
   });
 
   return app;

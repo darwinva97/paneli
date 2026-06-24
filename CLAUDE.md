@@ -146,8 +146,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   contextual con divulgación progresiva; phpMyAdmin y gestor de archivos = deep-links.
   + **Autoinstalador 1-click** (`AppOps`: WordPress/WooCommerce/Joomla/PrestaShop).
   Pendiente del módulo: Rendimiento, Avanzado (SSH/PHP/Cron/Git).
+- 🚧 **Módulo Emails (panel de cliente)** — `docs/10`. Recurso Tipo `email`;
+  superficie `EmailManager` (`core/email.ts`) con **Buzones/Reenviadores/Alias** ✅
+  (Catch-all/Registros ⏭️). Drivers `agent:email` (real) + `db:email` (persistente
+  en `resource_items`); `resolveEmailManager` en el worker. `/panel/emails` (índice)
+  → `/panel/emails/:id?m=<submódulo>`. Nav principal Inicio/Sitios web/Emails.
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
-  white-label por tenant. Módulos Dominios/Emails/VPS = specs 09/10/11.
+  white-label por tenant. Módulos Dominios/VPS = specs 09/11. Hacerlo real = Nodo+agente.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

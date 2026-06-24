@@ -5,10 +5,10 @@
  */
 import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
-  ensureSampleWebAccount, dbWebManagement,
+  ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
-import { agentWebManagement } from "@paneli/drivers";
+import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
 import { createApp } from "./app";
 import { actorFromHeaders } from "./context";
 import { createAuth } from "./auth";
@@ -38,6 +38,8 @@ export default {
       // isolates); con Nodo → agente real.
       resolveManager: (account) => (account.agent ? agentWebManagement() : dbWebManagement(db)),
       ensureSampleWebAccount: (tenantId, userId) => ensureSampleWebAccount(db, tenantId, userId),
+      resolveEmailManager: (account) => (account.agent ? agentEmailManagement() : dbEmailManagement(db)),
+      ensureSampleEmailAccount: (tenantId, userId) => ensureSampleEmailAccount(db, tenantId, userId),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

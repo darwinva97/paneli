@@ -121,36 +121,42 @@ export async function createResources(
   );
 }
 
-// ── Recursos `web` para el módulo Sitios web (panel de cliente; docs/08) ──────
+// ── Recursos por Tipo de Servicio (módulos del panel de cliente; docs/08) ──────
 
-/** Cuentas de hosting (`web`) del alcance: recursos cuya suscripción pertenece a
- *  un tenant del subárbol. Mismo criterio de scoping que las suscripciones. */
-export async function listWebResources(
+export interface ResourceSummary {
+  id: string;
+  label: string;
+  status: string;
+}
+export interface ResourceCtx extends ResourceSummary {
+  externalRef: string;
+  agent: { agentUrl: string; agentToken: string } | null;
+}
+
+/** Recursos de un tipo en el alcance (suscripción en el subárbol). Mismo criterio
+ *  de scoping que las suscripciones. */
+export async function listResourcesOfType(
   db: Db,
   tenantIds: string[],
-): Promise<{ id: string; label: string; status: string }[]> {
+  serviceType: string,
+): Promise<ResourceSummary[]> {
   if (tenantIds.length === 0) return [];
   const rows = await db
     .select({ id: resources.id, externalRef: resources.externalRef, status: resources.status })
     .from(resources)
     .innerJoin(subscriptions, eq(resources.subscriptionId, subscriptions.id))
-    .where(and(eq(resources.serviceType, "web"), inArray(subscriptions.tenantId, tenantIds)));
+    .where(and(eq(resources.serviceType, serviceType), inArray(subscriptions.tenantId, tenantIds)));
   return rows.map((r) => ({ id: r.id, label: r.externalRef ?? r.id.slice(0, 8), status: r.status }));
 }
 
-/** Un recurso `web` por id, acotado al alcance, con el contexto del agente del
- *  Nodo (si lo tiene asignado). Devuelve null si está fuera de alcance. */
-export async function getWebResource(
+/** Un recurso de un tipo por id, acotado al alcance, con el contexto del agente
+ *  del Nodo (si lo tiene). Devuelve null si está fuera de alcance. */
+export async function getResourceOfType(
   db: Db,
   resourceId: string,
   tenantIds: string[],
-): Promise<{
-  id: string;
-  label: string;
-  status: string;
-  externalRef: string;
-  agent: { agentUrl: string; agentToken: string } | null;
-} | null> {
+  serviceType: string,
+): Promise<ResourceCtx | null> {
   if (tenantIds.length === 0) return null;
   const [r] = await db
     .select({
@@ -164,51 +170,62 @@ export async function getWebResource(
     .innerJoin(subscriptions, eq(resources.subscriptionId, subscriptions.id))
     .leftJoin(nodes, eq(resources.nodeId, nodes.id))
     .where(
-      and(
-        eq(resources.id, resourceId),
-        eq(resources.serviceType, "web"),
-        inArray(subscriptions.tenantId, tenantIds),
-      ),
+      and(eq(resources.id, resourceId), eq(resources.serviceType, serviceType), inArray(subscriptions.tenantId, tenantIds)),
     )
     .limit(1);
   if (!r) return null;
   const agent = r.agentUrl && r.agentToken ? { agentUrl: r.agentUrl, agentToken: r.agentToken } : null;
-  return {
-    id: r.id,
-    label: r.externalRef ?? r.id.slice(0, 8),
-    status: r.status,
-    externalRef: r.externalRef ?? "",
-    agent,
-  };
+  return { id: r.id, label: r.externalRef ?? r.id.slice(0, 8), status: r.status, externalRef: r.externalRef ?? "", agent };
 }
 
-/** Garantiza una cuenta de hosting `web` de ejemplo bajo el tenant (idempotente):
- *  si ya hay un recurso web en el alcance, lo devuelve; si no, crea un plan
- *  starter + suscripción + recurso. Onboarding para explorar el panel sin Nodo
- *  real (demoSiteOps). Escalón hacia el alta real (docs/08). */
-export async function ensureSampleWebAccount(db: Db, tenantId: string, userId: string): Promise<string> {
-  const existing = await listWebResources(db, [tenantId]);
+export const listWebResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "web");
+export const getWebResource = (db: Db, resourceId: string, tenantIds: string[]) =>
+  getResourceOfType(db, resourceId, tenantIds, "web");
+export const listEmailResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "email");
+export const getEmailResource = (db: Db, resourceId: string, tenantIds: string[]) =>
+  getResourceOfType(db, resourceId, tenantIds, "email");
+
+/** Garantiza un recurso de ejemplo del tipo dado bajo el tenant (idempotente):
+ *  reusa una suscripción del tenant o crea plan starter + suscripción. Onboarding
+ *  para explorar el panel sin Nodo real. Escalón hacia el alta real (docs/08). */
+export async function ensureSampleResource(
+  db: Db,
+  tenantId: string,
+  userId: string,
+  serviceType: string,
+  driver: string,
+  refPrefix: string,
+): Promise<string> {
+  const existing = await listResourcesOfType(db, [tenantId], serviceType);
   if (existing[0]) return existing[0].id;
-  const [plan] = await db
-    .insert(plans)
-    .values({ tenantId, name: "Starter (ejemplo)", price: "0" })
-    .returning({ id: plans.id });
-  const [sub] = await db
-    .insert(subscriptions)
-    .values({ tenantId, customerId: userId, planId: plan!.id, status: "active" })
-    .returning({ id: subscriptions.id });
+  const [found] = await db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(eq(subscriptions.tenantId, tenantId))
+    .limit(1);
+  let subId = found?.id;
+  if (!subId) {
+    const [plan] = await db
+      .insert(plans)
+      .values({ tenantId, name: "Starter (ejemplo)", price: "0" })
+      .returning({ id: plans.id });
+    const [newSub] = await db
+      .insert(subscriptions)
+      .values({ tenantId, customerId: userId, planId: plan!.id, status: "active" })
+      .returning({ id: subscriptions.id });
+    subId = newSub!.id;
+  }
   const [res] = await db
     .insert(resources)
-    .values({
-      subscriptionId: sub!.id,
-      serviceType: "web",
-      driver: "agent:web",
-      status: "active",
-      externalRef: `sample-${tenantId}`, // único por tenant (clave de resource_items)
-    })
+    .values({ subscriptionId: subId!, serviceType, driver, status: "active", externalRef: `${refPrefix}-${tenantId}` })
     .returning({ id: resources.id });
   return res!.id;
 }
+
+export const ensureSampleWebAccount = (db: Db, tenantId: string, userId: string) =>
+  ensureSampleResource(db, tenantId, userId, "web", "agent:web", "sample");
+export const ensureSampleEmailAccount = (db: Db, tenantId: string, userId: string) =>
+  ensureSampleResource(db, tenantId, userId, "email", "agent:email", "mail");
 
 // ── Datos demo para el panel (jerarquía owner → reseller → clientes) ──────────
 export const DEMO = {
@@ -265,5 +282,7 @@ export function subscriptionsRepo(db: Db) {
     },
     listWebResources: (tenantIds: string[]) => listWebResources(db, tenantIds),
     getWebResource: (resourceId: string, tenantIds: string[]) => getWebResource(db, resourceId, tenantIds),
+    listEmailResources: (tenantIds: string[]) => listEmailResources(db, tenantIds),
+    getEmailResource: (resourceId: string, tenantIds: string[]) => getEmailResource(db, resourceId, tenantIds),
   };
 }

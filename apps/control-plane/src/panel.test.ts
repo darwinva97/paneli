@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { loginView, dashboardView, roleLabel, sitesIndexView, siteContextView } from "./panel";
+import {
+  loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
+  emailsIndexView, emailContextView,
+} from "./panel";
 
 describe("panel — vistas", () => {
   it("loginView tiene el formulario de email/contraseña", () => {
@@ -160,5 +163,33 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain("Aplicaciones instaladas (1)");
     expect(h).toContain("WordPress"); // nombre del catálogo
     expect(h).toContain('action="/panel/sites/r1/apps"');
+  });
+});
+
+describe("panel — módulo Emails (vistas)", () => {
+  it("emailsIndexView lista servicios; estado vacío con botón de ejemplo", () => {
+    const full = emailsIndexView({
+      brandName: "Paneli",
+      role: "customer",
+      tenantId: "t1",
+      accounts: [{ id: "e1", label: "mail-x", status: "active" }],
+    });
+    expect(full).toContain("Emails");
+    expect(full).toContain('href="/panel/emails/e1"');
+    const empty = emailsIndexView({ brandName: "Paneli", role: "customer", tenantId: "t1", accounts: [] });
+    expect(empty).toContain('action="/panel/emails/sample"');
+  });
+
+  it("emailContextView en ?m=mailboxes muestra buzones, formulario y el sidebar", () => {
+    const h = emailContextView({
+      brandName: "Paneli",
+      account: { id: "e1", label: "mail-x", status: "active", externalRef: "mail-x" },
+      active: "mailboxes",
+      mailboxes: [{ address: "hola@x.com", quotaMb: 1024 }],
+    });
+    expect(h).toContain("Buzones (1)");
+    expect(h).toContain("hola@x.com");
+    expect(h).toContain('action="/panel/emails/e1/mailboxes"');
+    expect(h).toContain("Reenviadores"); // submódulo en el sidebar contextual
   });
 });

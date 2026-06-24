@@ -3,6 +3,7 @@
  * `resource_items` (fiable entre isolates). Solo corre con DATABASE_URL (CI).
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { eq } from "drizzle-orm";
 import { createPostgresDb } from "./client";
 import { resourceItems } from "./schema";
 import { dbWebManagement } from "./resource-items";
@@ -15,8 +16,9 @@ describe.skipIf(!url)("dbWebManagement (resource_items, integración Postgres)",
   const mgr = dbWebManagement(db);
   const REF = "test-acct";
 
+  // Limpieza acotada a este REF (los tests de integración comparten la BD en CI).
   beforeAll(async () => {
-    await db.delete(resourceItems);
+    await db.delete(resourceItems).where(eq(resourceItems.resourceRef, REF));
   });
   afterAll(async () => {
     await (db as unknown as { $client: { end: () => Promise<void> } }).$client.end();
