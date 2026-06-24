@@ -7,5 +7,6 @@ export * from "./repos";
 export * from "./resource-items";
 export * from "./email-items";
 export * from "./domain-items";
+export * from "./vps-items";
 import * as schema from "./schema";
 export { schema };

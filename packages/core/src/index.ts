@@ -6,6 +6,7 @@ export * from "./drivers";
 export * from "./management";
 export * from "./email";
 export * from "./domains";
+export * from "./vps";
 export * from "./placement";
 export * from "./tenancy";
 export * from "./subscription";

@@ -6,7 +6,7 @@
 import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
   ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
-  dbDomainManagement, registerDomain,
+  dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
@@ -44,6 +44,9 @@ export default {
       // Dominios: el registro real necesita un registrador → de momento solo db:domain.
       resolveDomainManager: () => dbDomainManagement(db),
       registerDomain: (tenantId, userId, domain) => registerDomain(db, tenantId, userId, domain),
+      // VPS: el aprovisionamiento real necesita un ComputeProvider → de momento db:vps.
+      resolveVpsManager: () => dbVpsManagement(db),
+      ensureSampleVps: (tenantId, userId) => ensureSampleVps(db, tenantId, userId),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

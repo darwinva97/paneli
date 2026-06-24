@@ -227,6 +227,12 @@ export const ensureSampleWebAccount = (db: Db, tenantId: string, userId: string)
 export const ensureSampleEmailAccount = (db: Db, tenantId: string, userId: string) =>
   ensureSampleResource(db, tenantId, userId, "email", "agent:email", "mail");
 
+export const listVpsResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "vps");
+export const getVpsResource = (db: Db, resourceId: string, tenantIds: string[]) =>
+  getResourceOfType(db, resourceId, tenantIds, "vps");
+export const ensureSampleVps = (db: Db, tenantId: string, userId: string) =>
+  ensureSampleResource(db, tenantId, userId, "vps", "provider:vps", "vps");
+
 export const listDomainResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "domain");
 export const getDomainResource = (db: Db, resourceId: string, tenantIds: string[]) =>
   getResourceOfType(db, resourceId, tenantIds, "domain");
@@ -331,5 +337,7 @@ export function subscriptionsRepo(db: Db) {
     getEmailResource: (resourceId: string, tenantIds: string[]) => getEmailResource(db, resourceId, tenantIds),
     listDomainResources: (tenantIds: string[]) => listDomainResources(db, tenantIds),
     getDomainResource: (resourceId: string, tenantIds: string[]) => getDomainResource(db, resourceId, tenantIds),
+    listVpsResources: (tenantIds: string[]) => listVpsResources(db, tenantIds),
+    getVpsResource: (resourceId: string, tenantIds: string[]) => getVpsResource(db, resourceId, tenantIds),
   };
 }

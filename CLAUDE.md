@@ -155,8 +155,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   `DomainManager` (`core/domains.ts`): **DNS** (reusa `DnsOps`) + **Contactos** ✅
   (Transferencia ⏭️). Driver `db:domain`; `registerDomain` (registro simulado con
   unicidad global). `/panel/domains` (portafolio+registro) + nav Inicio/Sitios/Emails/Dominios.
+- 🚧 **Módulo VPS (panel de cliente)** — `docs/11`. Recurso Tipo `vps`; `VpsManager`
+  (`core/vps.ts`): instancia con **energía (start/stop/reboot) + reinstalación de OS**
+  (`VPS_TEMPLATES`) + acceso SSH ✅ (Backups/Firewall ⏭️). Driver `db:vps` (estado en
+  `resource_items` kind `vps`, `onConflictDoUpdate`). `/panel/vps` + nav
+  Inicio/Sitios/Emails/Dominios/VPS. **4 módulos raíz del panel completos.**
 - ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
-  white-label por tenant. Módulo VPS = spec 11. Hacerlo real = Nodo+agente / registrador.
+  white-label, **Inicio** (resumen/alertas). Hacerlo real = Nodo+agente / registrador /
+  ComputeProvider.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

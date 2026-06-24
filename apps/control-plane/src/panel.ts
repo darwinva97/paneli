@@ -5,9 +5,9 @@
  */
 
 import {
-  WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES, DOMAIN_SUBMODULES,
+  WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES, DOMAIN_SUBMODULES, VPS_SUBMODULES, VPS_TEMPLATES,
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
-  type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
+  type Mailbox, type Forwarder, type EmailAlias, type ContactProfile, type VpsInstance,
 } from "@paneli/core";
 
 export interface PanelActor {
@@ -130,6 +130,7 @@ function topnav(active: string): string {
     ["sites", "Sitios web", "/panel/sites"],
     ["emails", "Emails", "/panel/emails"],
     ["domains", "Dominios", "/panel/domains"],
+    ["vps", "VPS", "/panel/vps"],
   ];
   return `<nav class="topnav">${items
     .map(([k, l, h]) => `<a href="${h}"${k === active ? ' class="on"' : ""}>${l}</a>`)
@@ -556,4 +557,105 @@ function contactsPanel(account: WebAccountView, contacts: ContactProfile[]): str
 <label>Email</label><input name="email" type="email" placeholder="juan@correo.com" style="width:320px" required>
 <label>Teléfono (opcional)</label><input name="phone" type="text" placeholder="+51 999 999 999" style="width:320px">
 <div style="margin-top:12px"><button>Crear contacto</button></div></form></div>`;
+}
+
+// ── Módulo "VPS" (panel de cliente) ────────────────────────────────────────────
+
+/** Nivel 2: listado de instancias VPS. */
+export function vpsIndexView(d: {
+  brandName: string;
+  role: string;
+  tenantId: string;
+  accounts: WebAccountView[];
+}): string {
+  const rows = d.accounts.length
+    ? d.accounts
+        .map(
+          (a) =>
+            `<tr><td><a href="/panel/vps/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="2" class="muted">No tienes instancias VPS. Crea una de ejemplo abajo.</td></tr>`;
+  const starter =
+    d.accounts.length === 0
+      ? `<div class="card"><h2>Empieza aquí</h2>
+<p class="muted">Crea una instancia VPS de ejemplo para explorar la gestión (simulada, sin hypervisor real).</p>
+<form method="post" action="/panel/vps/sample"><button>Crear VPS de ejemplo</button></form></div>`
+      : "";
+  const body = `${topnav("vps")}
+<h1>VPS</h1>
+<p class="muted">Instancias de servidor virtual que puedes administrar.</p>
+<div class="card"><h2>Tus instancias (${d.accounts.length})</h2>
+<table><thead><tr><th>Instancia</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+${starter}`;
+  return layout("VPS", d.brandName, body);
+}
+
+/** Nivel 3: instancia seleccionada — sidebar contextual + submódulo. */
+export function vpsContextView(d: {
+  brandName: string;
+  account: WebAccountView;
+  active: string;
+  instance: VpsInstance;
+}): string {
+  const side = VPS_SUBMODULES.map((s) => {
+    if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
+    if (!s.ready) return `<span class="sm muted">${s.label}<span class="soon">pronto</span></span>`;
+    return `<a class="sm" href="/panel/vps/${d.account.id}?m=${s.key}">${s.label}</a>`;
+  }).join("");
+  const content =
+    d.active === "os"
+      ? vpsOsPanel(d.account, d.instance)
+      : d.active === "access"
+        ? vpsAccessPanel(d.instance)
+        : vpsOverview(d.account, d.instance);
+  const body = `${topnav("vps")}
+<p class="crumb"><a href="/panel/vps">VPS</a> › <b>${esc(d.account.label)}</b></p>
+<div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
+  return layout(esc(d.account.label), d.brandName, body);
+}
+
+function powerBadge(power: string): string {
+  return power === "running"
+    ? '<span class="pill" style="background:#ecfdf5;color:#059669;border-color:#a7f3d0">● encendida</span>'
+    : '<span class="pill" style="background:#f3f4f6;color:#6b7280;border-color:#e5e7eb">○ apagada</span>';
+}
+
+function vpsOverview(account: WebAccountView, inst: VpsInstance): string {
+  return `<div class="card"><h2>Estado de la instancia ${powerBadge(inst.power)}</h2>
+<form method="post" action="/panel/vps/${account.id}/power" style="margin:8px 0 4px">
+<button name="action" value="start">Encender</button>
+<button name="action" value="reboot" style="background:#0b1b34;margin-left:6px">Reiniciar</button>
+<button name="action" value="stop" class="danger" style="margin-left:6px">Apagar</button>
+</form></div>
+<div class="card"><h2>Recursos</h2>
+<table>
+<tr><td class="muted">Hostname</td><td><code>${esc(inst.hostname)}</code></td></tr>
+<tr><td class="muted">IP</td><td><code>${esc(inst.ip)}</code></td></tr>
+<tr><td class="muted">Región</td><td>${esc(inst.region)}</td></tr>
+<tr><td class="muted">Sistema operativo</td><td>${esc(inst.os)}</td></tr>
+<tr><td class="muted">vCPU</td><td>${inst.vcpu}</td></tr>
+<tr><td class="muted">Memoria</td><td>${inst.ramMb} MB</td></tr>
+<tr><td class="muted">Disco</td><td>${inst.diskGb} GB</td></tr>
+</table></div>`;
+}
+
+function vpsOsPanel(account: WebAccountView, inst: VpsInstance): string {
+  const opts = VPS_TEMPLATES.map(
+    (t) => `<option value="${t.key}"${t.key === inst.os ? " selected" : ""}>${esc(t.name)}</option>`,
+  ).join("");
+  return `<div class="card"><h2>Sistema operativo actual</h2>
+<p><code>${esc(inst.os)}</code></p></div>
+<div class="card"><h2>Reinstalar OS / plantilla</h2>
+<p class="muted">Reinstalar borra el contenido del disco (simulado).</p>
+<form method="post" action="/panel/vps/${account.id}/reinstall" onsubmit="return confirm('¿Reinstalar la instancia?')">
+<label>Plantilla</label><select name="os">${opts}</select>
+<div style="margin-top:12px"><button>Reinstalar</button></div></form></div>`;
+}
+
+function vpsAccessPanel(inst: VpsInstance): string {
+  return `<div class="card"><h2>Acceso SSH</h2>
+<p class="muted">Conéctate a la instancia por SSH:</p>
+<p><code>ssh root@${esc(inst.ip)}</code></p>
+<p class="muted">El terminal en navegador y las claves SSH llegan en un próximo slice.</p></div>`;
 }

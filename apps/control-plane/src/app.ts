@@ -9,13 +9,14 @@ import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
   type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
   type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
-  type DomainManager, type ContactProfile,
+  type DomainManager, type ContactProfile, type VpsManager, type VpsInstance, defaultVpsInstance,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
-  emailsIndexView, emailContextView, domainsIndexView, domainContextView, layout,
+  emailsIndexView, emailContextView, domainsIndexView, domainContextView,
+  vpsIndexView, vpsContextView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -49,6 +50,9 @@ export interface Repo {
   /** Recursos `domain` del alcance (módulo Dominios). */
   listDomainResources?(tenantIds: string[]): Promise<WebAccount[]>;
   getDomainResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
+  /** Recursos `vps` del alcance (módulo VPS). */
+  listVpsResources?(tenantIds: string[]): Promise<WebAccount[]>;
+  getVpsResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
 }
 
 export interface AppDeps {
@@ -75,6 +79,10 @@ export interface AppDeps {
   resolveDomainManager?: (account: WebAccountCtx) => DomainManager;
   /** Registra (simulado) un dominio en el portafolio del tenant. */
   registerDomain?: (tenantId: string, userId: string, domain: string) => Promise<{ id: string; taken: boolean }>;
+  /** Elige el VpsManager de una instancia. */
+  resolveVpsManager?: (account: WebAccountCtx) => VpsManager;
+  /** Crea (idempotente) una instancia VPS de ejemplo bajo el tenant. */
+  ensureSampleVps?: (tenantId: string, userId: string) => Promise<string>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -713,6 +721,89 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/domains/${account.id}?m=contacts`);
+  });
+
+  // ── Módulo "VPS" (panel de cliente) ─────────────────────────────────────────
+  const vpsInScope = async (req: Request, id: string): Promise<WebAccountCtx | null> => {
+    const actor = await actorOf(req);
+    if (!actor || !deps.repo.getVpsResource) return null;
+    const tree = await deps.getTree();
+    return deps.repo.getVpsResource(id, tree.subtree(actor.tenantId));
+  };
+  const vpsCtxOf = (account: WebAccountCtx) => account.agent ?? EMPTY_AGENT;
+
+  app.get("/panel/vps", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!deps.repo.listVpsResources) return c.notFound();
+    const tree = await deps.getTree();
+    let accounts: WebAccount[] = [];
+    try {
+      accounts = await deps.repo.listVpsResources(tree.subtree(actor.tenantId));
+    } catch {
+      // DB vacía → sin instancias
+    }
+    return c.html(vpsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+  });
+
+  app.post("/panel/vps/sample", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (deps.ensureSampleVps) {
+      try {
+        await deps.ensureSampleVps(actor.tenantId, actor.userId);
+      } catch {
+        // vuelve al índice sin crear
+      }
+    }
+    return c.redirect("/panel/vps");
+  });
+
+  app.get("/panel/vps/:id", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const active = c.req.query("m") ?? "overview";
+    const mgr = deps.resolveVpsManager?.(account);
+    let instance: VpsInstance = defaultVpsInstance(account.externalRef);
+    try {
+      if (mgr?.vps) instance = await mgr.vps.get(vpsCtxOf(account), account.externalRef);
+    } catch {
+      // sin datos → instancia por defecto
+    }
+    return c.html(vpsContextView({ brandName: brand(), account, active, instance }));
+  });
+
+  app.post("/panel/vps/:id/power", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    const action = String((await c.req.parseBody())["action"] ?? "");
+    if (ops && (action === "start" || action === "stop" || action === "reboot")) {
+      try {
+        await ops.setPower(vpsCtxOf(account), account.externalRef, action);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}`);
+  });
+
+  app.post("/panel/vps/:id/reinstall", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    const os = String((await c.req.parseBody())["os"] ?? "").trim();
+    if (ops && os) {
+      try {
+        await ops.reinstall(vpsCtxOf(account), account.externalRef, os);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}?m=os`);
   });
 
   return app;

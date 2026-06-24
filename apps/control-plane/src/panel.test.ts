@@ -2,7 +2,19 @@ import { describe, it, expect } from "vitest";
 import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
+  vpsIndexView, vpsContextView,
 } from "./panel";
+
+const VPS_INST = {
+  hostname: "srv-1",
+  ip: "203.0.113.5",
+  region: "sa-east-1",
+  os: "ubuntu-22.04",
+  vcpu: 2,
+  ramMb: 4096,
+  diskGb: 80,
+  power: "running",
+};
 
 describe("panel — vistas", () => {
   it("loginView tiene el formulario de email/contraseña", () => {
@@ -236,5 +248,43 @@ describe("panel — módulo Dominios (vistas)", () => {
     });
     expect(h).toContain("Registros DNS (1)");
     expect(h).toContain('action="/panel/domains/d1/dns"');
+  });
+});
+
+describe("panel — módulo VPS (vistas)", () => {
+  it("vpsIndexView lista instancias; estado vacío con botón de ejemplo", () => {
+    const full = vpsIndexView({
+      brandName: "Paneli",
+      role: "customer",
+      tenantId: "t1",
+      accounts: [{ id: "v1", label: "vps-x", status: "active" }],
+    });
+    expect(full).toContain("VPS");
+    expect(full).toContain('href="/panel/vps/v1"');
+    const empty = vpsIndexView({ brandName: "Paneli", role: "customer", tenantId: "t1", accounts: [] });
+    expect(empty).toContain('action="/panel/vps/sample"');
+  });
+
+  it("vpsContextView (overview) muestra specs, IP y botones de energía", () => {
+    const h = vpsContextView({
+      brandName: "Paneli",
+      account: { id: "v1", label: "vps-x", status: "active", externalRef: "vps-x" },
+      active: "overview",
+      instance: VPS_INST,
+    });
+    expect(h).toContain("203.0.113.5");
+    expect(h).toContain('action="/panel/vps/v1/power"');
+    expect(h).toContain("encendida");
+  });
+
+  it("vpsContextView (os) muestra el reinstalador con plantillas", () => {
+    const h = vpsContextView({
+      brandName: "Paneli",
+      account: { id: "v1", label: "vps-x", status: "active", externalRef: "vps-x" },
+      active: "os",
+      instance: VPS_INST,
+    });
+    expect(h).toContain('action="/panel/vps/v1/reinstall"');
+    expect(h).toContain("Ubuntu 22.04");
   });
 });
