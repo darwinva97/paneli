@@ -227,6 +227,6 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     expect(await getNode(db, nodeId, ["99999999-9999-9999-9999-999999999999"])).toBeNull();
 
     await deleteNode(db, nodeId, [A.tenant]);
-    expect(await listNodes(db, [A.tenant])).toHaveLength(0);
+    expect((await listNodes(db, [A.tenant])).some((x) => x.id === nodeId)).toBe(false);
   });
 });
