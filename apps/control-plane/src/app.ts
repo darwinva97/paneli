@@ -21,7 +21,7 @@ import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
   vpsIndexView, vpsContextView, storageIndexView, storageContextView,
-  infraView, plansView, invoicesView, teamView, brandView, layout,
+  infraView, plansView, invoicesView, teamView, brandView, layout, esc,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -157,14 +157,37 @@ export interface AppDeps {
   listInvitations?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string; used: boolean }[]>;
   inviteCustomer?: (sellerTenantId: string, email: string) => Promise<string>;
   inviteReseller?: (parentTenantId: string, name: string, email: string) => Promise<string>;
-  // ── White-label: marca por tenant ──
-  resolveBrand?: (tenantId: string) => Promise<{ displayName: string; locale: string; supportEmail: string | null } | null>;
-  upsertBrand?: (input: { tenantId: string; displayName: string; supportEmail?: string; locale?: string }) => Promise<void>;
+  // ── White-label: marca por tenant (+ dominio y diseño, D-014) ──
+  resolveBrand?: (tenantId: string) => Promise<BrandInfo | null>;
+  /** Resuelve la marca por el dominio del panel (Host) → login branded pre-sesión. */
+  resolveBrandByDomain?: (host: string) => Promise<BrandInfo | null>;
+  upsertBrand?: (input: {
+    tenantId: string;
+    displayName: string;
+    supportEmail?: string;
+    locale?: string;
+    panelDomain?: string;
+    logoUrl?: string;
+    primaryColor?: string;
+  }) => Promise<void>;
+}
+
+/** Marca resuelta (nombre + idioma + diseño) para una petición. */
+export interface BrandInfo {
+  displayName: string;
+  locale: string;
+  supportEmail: string | null;
+  panelDomain?: string | null;
+  logoUrl?: string | null;
+  primaryColor?: string | null;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
 
-type PanelVars = { brandName?: string; brandLocale?: string };
+/** Solo deja pasar un color hex válido (evita inyección en el `<style>`). */
+const safeColor = (v: string | undefined): string | null => (v && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : null);
+
+type PanelVars = { brandName?: string; brandLocale?: string; brandLogo?: string; brandColor?: string };
 type PanelCtx = Context<{ Variables: PanelVars }>;
 
 export function createApp(deps: AppDeps) {
@@ -223,21 +246,47 @@ export function createApp(deps: AppDeps) {
     }
     await next();
   });
-  // Resuelve la marca del tenant del actor para todas las páginas del panel.
+  // White-label (D-014): resuelve la marca por el DOMINIO del panel (Host) — sirve
+  // el login branded antes de identificarse — y si no, por el tenant del actor.
+  // Luego inyecta el diseño (color + logo) en la respuesta HTML del panel.
+  const applyBrand = (c: PanelCtx, b: BrandInfo): void => {
+    if (b.displayName) c.set("brandName", b.displayName);
+    if (b.locale) c.set("brandLocale", b.locale);
+    if (b.logoUrl) c.set("brandLogo", b.logoUrl);
+    if (b.primaryColor) c.set("brandColor", b.primaryColor);
+  };
   app.use(async (c, next) => {
-    if ((c.req.path === "/panel" || c.req.path.startsWith("/panel/")) && deps.resolveBrand) {
-      const actor = deps.getSessionActor
-        ? await deps.getSessionActor(c.req.raw).catch(() => null)
-        : deps.getActor(c.req.raw);
-      if (actor) {
-        const b = await deps.resolveBrand(actor.tenantId).catch(() => null);
-        if (b) {
-          c.set("brandName", b.displayName);
-          if (b.locale) c.set("brandLocale", b.locale);
-        }
+    const isPanel = c.req.path === "/panel" || c.req.path.startsWith("/panel/");
+    if (isPanel) {
+      const host = c.req.header("host") ?? (() => { try { return new URL(c.req.url).host; } catch { return ""; } })();
+      let resolved: BrandInfo | null = null;
+      if (deps.resolveBrandByDomain && host) resolved = await deps.resolveBrandByDomain(host).catch(() => null);
+      if (!resolved && deps.resolveBrand) {
+        const actor = deps.getSessionActor
+          ? await deps.getSessionActor(c.req.raw).catch(() => null)
+          : deps.getActor(c.req.raw);
+        if (actor) resolved = await deps.resolveBrand(actor.tenantId).catch(() => null);
       }
+      if (resolved) applyBrand(c, resolved);
     }
     await next();
+    // Inyección del diseño: color de marca (var CSS) + logo en la cabecera.
+    const color = safeColor(c.get("brandColor"));
+    const logo = c.get("brandLogo");
+    if ((color || logo) && (c.res.headers.get("content-type") ?? "").includes("text/html")) {
+      let html = await c.res.text();
+      if (color) html = html.replace("</head>", `<style>:root{--brand:${color}}</style></head>`);
+      if (logo) {
+        const safe = esc(logo);
+        html = html.replace(
+          /<span class="brand">([^<]*)<\/span>/,
+          (_m, name) => `<span class="brand"><img src="${safe}" alt="${name}" style="height:22px;display:inline-block;vertical-align:middle"></span>`,
+        );
+      }
+      const headers = new Headers(c.res.headers);
+      headers.delete("content-length");
+      c.res = new Response(html, { status: c.res.status, headers });
+    }
   });
 
   app.get("/panel/login", (c) => c.html(loginView(brand(c), localeOf(c))));
@@ -1401,9 +1450,22 @@ export function createApp(deps: AppDeps) {
     const displayName = String(f["displayName"] ?? "").trim();
     const supportEmail = String(f["supportEmail"] ?? "").trim();
     const locale = String(f["locale"] ?? "es").trim();
+    const panelDomain = String(f["panelDomain"] ?? "").trim();
+    const logoUrl = String(f["logoUrl"] ?? "").trim();
+    const primaryColor = safeColor(String(f["primaryColor"] ?? "").trim()) ?? "";
+    // El logo debe ser https (evita mixed-content y src raros); si no, se ignora.
+    const logo = /^https:\/\//i.test(logoUrl) ? logoUrl : "";
     if (deps.upsertBrand && displayName) {
       try {
-        await deps.upsertBrand({ tenantId: actor.tenantId, displayName, locale, ...(supportEmail ? { supportEmail } : {}) });
+        await deps.upsertBrand({
+          tenantId: actor.tenantId,
+          displayName,
+          locale,
+          ...(supportEmail ? { supportEmail } : {}),
+          ...(panelDomain ? { panelDomain } : {}),
+          ...(logo ? { logoUrl: logo } : {}),
+          ...(primaryColor ? { primaryColor } : {}),
+        });
       } catch {
         /* noop */
       }

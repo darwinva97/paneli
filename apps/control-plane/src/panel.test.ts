@@ -531,6 +531,21 @@ describe("panel — Comercial (vistas)", () => {
     expect(h).toContain('value="s@x.com"');
     expect(h).toContain('action="/panel/brand"');
   });
+
+  it("brandView (v2) tiene campos de dominio, logo y color con sus valores", () => {
+    const h = brandView({
+      brandName: "Paneli",
+      current: {
+        displayName: "Hosting Ana", locale: "es", supportEmail: null,
+        panelDomain: "panel.ana.com", logoUrl: "https://ana.com/l.png", primaryColor: "#00aa88",
+      },
+    });
+    expect(h).toContain('name="panelDomain"');
+    expect(h).toContain('value="panel.ana.com"');
+    expect(h).toContain('name="logoUrl"');
+    expect(h).toContain('name="primaryColor"');
+    expect(h).toContain('value="#00aa88"');
+  });
 });
 
 describe("panel — submódulos informativos (ya no quedan 'pronto')", () => {

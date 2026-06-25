@@ -45,34 +45,35 @@ export function roleLabel(role: string): string {
         : role;
 }
 
-const STYLE = `*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f7f8fa;color:#111827}
+const STYLE = `:root{--brand:#2563eb}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f7f8fa;color:#111827}
 header{background:#0b1b34;color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between}
 header .brand{font-weight:700}header a{color:#fff}main{max-width:980px;margin:24px auto;padding:0 20px}
 h1{font-size:20px;margin:.2em 0 .5em}.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:18px;margin-bottom:16px}
 .card h2{font-size:14px;margin:0 0 10px;color:#0b1b34}table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #e5e7eb}th{color:#6b7280;font-weight:600}
 code{font-family:ui-monospace,monospace;font-size:12px;color:#374151}.muted{color:#6b7280;font-size:13px}
-.pill{display:inline-block;background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;border-radius:999px;padding:1px 8px;font-size:12px}
+.pill{display:inline-block;background:#eff6ff;color:var(--brand);border:1px solid #bfdbfe;border-radius:999px;padding:1px 8px;font-size:12px}
 input,select,button{font:inherit;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px}
-button{background:#2563eb;color:#fff;border:none;cursor:pointer}label{display:block;font-size:13px;margin:10px 0 4px;color:#374151}
+button{background:var(--brand);color:#fff;border:none;cursor:pointer}label{display:block;font-size:13px;margin:10px 0 4px;color:#374151}
 button.danger{background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:4px 10px;font-size:12px}
 .topnav{display:flex;gap:4px;margin:0 0 18px}.topnav a{color:#374151;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:14px}
 .topnav a.on{background:#0b1b34;color:#fff}.topnav a:hover{background:#eef2ff}
 .topnav .navsep{display:inline-block;width:1px;height:18px;background:#d1d5db;margin:0 6px;vertical-align:middle}
 .ctx{display:flex;gap:18px;align-items:flex-start}.side{flex:0 0 200px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:8px}
 .side .sm{display:block;padding:8px 10px;border-radius:8px;color:#374151;text-decoration:none;font-size:14px}
-.side a.sm:hover{background:#eef2ff}.side .sm.active{background:#eff6ff;color:#2563eb;font-weight:600}
+.side a.sm:hover{background:#eef2ff}.side .sm.active{background:#eff6ff;color:var(--brand);font-weight:600}
 .side .sm.muted{color:#9ca3af}.soon{font-size:10px;background:#f3f4f6;color:#6b7280;border-radius:6px;padding:0 5px;margin-left:4px}
-.content{flex:1;min-width:0}.crumb{font-size:13px;color:#6b7280;margin:0 0 12px}.crumb a{color:#2563eb;text-decoration:none}
+.content{flex:1;min-width:0}.crumb{font-size:13px;color:#6b7280;margin:0 0 12px}.crumb a{color:var(--brand);text-decoration:none}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 0 16px}
 .modcard{display:block;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;text-decoration:none;color:#0b1b34}
 .modcard:hover{border-color:#bfdbfe;box-shadow:0 1px 6px rgba(37,99,235,.08)}
 .modcount{font-size:28px;font-weight:700;line-height:1}.modlabel{color:#6b7280;font-size:13px;margin-top:6px}
-.qbtn{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;text-decoration:none;color:#2563eb;font-size:14px}
+.qbtn{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;text-decoration:none;color:var(--brand);font-size:14px}
 .qbtn:hover{background:#eff6ff}
 footer{max-width:980px;margin:28px auto;padding:14px 20px;color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
 .langsw a{color:#6b7280;text-decoration:none;padding:1px 5px;border-radius:5px}.langsw a.on{background:#0b1b34;color:#fff}
-a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.ctx{flex-direction:column}.side{flex-basis:auto;width:100%}.topnav{overflow-x:auto}}`;
 
 export function layout(title: string, brand: string, body: string, locale: Locale = "es"): string {
@@ -164,7 +165,7 @@ ${modCard(t(lc, "nav.storage"), d.counts.storage, "/panel/storage")}
   const body = `${topnav("home", lc, isAdmin)}
 <div style="display:flex;justify-content:space-between;align-items:center">
 <h1>${t(lc, headingKey)}</h1>
-<span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:#2563eb">${t(lc, "action.logout")}</a></span>
+<span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:var(--brand)">${t(lc, "action.logout")}</a></span>
 </div>
 <p class="muted">${t(lc, noteKey)}</p>
 ${summary}
@@ -923,7 +924,7 @@ export function storageContextView(d: {
 function accessBadge(access: string): string {
   return access === "public"
     ? '<span class="pill" style="background:#fffbeb;color:#b45309;border-color:#fde68a">● público</span>'
-    : '<span class="pill" style="background:#eff6ff;color:#2563eb;border-color:#bfdbfe">○ privado</span>';
+    : '<span class="pill" style="background:#eff6ff;color:var(--brand);border-color:#bfdbfe">○ privado</span>';
 }
 
 function bucketsPanel(account: WebAccountView, buckets: Bucket[], info: StorageInfo): string {
@@ -1165,22 +1166,38 @@ ${msg}
 export function brandView(d: {
   brandName: string;
   locale?: Locale;
-  current?: { displayName: string; locale: string; supportEmail: string | null };
+  current?: {
+    displayName: string;
+    locale: string;
+    supportEmail: string | null;
+    panelDomain?: string | null;
+    logoUrl?: string | null;
+    primaryColor?: string | null;
+  };
 }): string {
   const lc = d.locale ?? "es";
   const dn = d.current?.displayName ?? "";
   const se = d.current?.supportEmail ?? "";
   const cl = d.current?.locale ?? "es";
+  const dom = d.current?.panelDomain ?? "";
+  const logo = d.current?.logoUrl ?? "";
+  const color = d.current?.primaryColor ?? "#2563eb";
   const opt = (v: string, label: string) => `<option value="${v}"${cl === v ? " selected" : ""}>${label}</option>`;
   const body = `${topnav("brand", lc, true)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Marca</b></p>
 <h1>Marca (white-label)</h1>
-<p class="muted">Tu marca aplica a ti y a tus clientes/resellers: el nombre reemplaza a "Paneli" en el panel y el idioma se usa por defecto.</p>
-<div class="card"><h2>Tu marca</h2>
+<p class="muted">Tu marca aplica a ti y a tus clientes/resellers: el nombre, el logo, el color y el dominio reemplazan a "Paneli" en el panel.</p>
+<div class="card"><h2>Identidad</h2>
 <form method="post" action="/panel/brand">
 <label for="b-name">Nombre de marca</label><input id="b-name" name="displayName" type="text" value="${esc(dn)}" placeholder="Mi Hosting" style="width:320px" required>
 <label for="b-email">Email de soporte (opcional)</label><input id="b-email" name="supportEmail" type="email" value="${esc(se)}" placeholder="soporte@mimarca.com" style="width:320px">
 <label for="b-loc">Idioma por defecto</label><select id="b-loc" name="locale">${opt("es", "Español")}${opt("en", "English")}</select>
+<h2 style="margin-top:18px">Diseño</h2>
+<label for="b-logo">Logo (URL https, opcional)</label><input id="b-logo" name="logoUrl" type="url" value="${esc(logo)}" placeholder="https://mimarca.com/logo.svg" style="width:420px">
+<label for="b-color">Color principal</label><input id="b-color" name="primaryColor" type="color" value="${esc(color)}" style="width:64px;height:38px;padding:2px">
+<h2 style="margin-top:18px">Dominio del panel</h2>
+<label for="b-dom">Dominio o subdominio propio (opcional)</label><input id="b-dom" name="panelDomain" type="text" value="${esc(dom)}" placeholder="panel.mimarca.com" style="width:320px">
+<p class="muted">Apunta ese host (CNAME) al panel y verifícalo en Cloudflare for SaaS. Mientras tanto, tus clientes entran por la URL estándar — igual ya verán tu nombre, logo y color.</p>
 <div style="margin-top:12px"><button>Guardar marca</button></div></form></div>`;
   return layout("Marca", d.brandName, body, lc);
 }

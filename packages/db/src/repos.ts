@@ -99,26 +99,76 @@ export async function listMemberships(
 
 // ── White-label: marca por tenant ─────────────────────────────────────────────
 
-export async function getBrand(
-  db: Db,
-  tenantId: string,
-): Promise<{ displayName: string; locale: string; supportEmail: string | null } | null> {
-  const [b] = await db
-    .select({ displayName: brands.displayName, locale: brands.locale, supportEmail: brands.supportEmail })
-    .from(brands)
-    .where(eq(brands.tenantId, tenantId))
-    .limit(1);
-  return b ?? null;
+export interface BrandInfo {
+  displayName: string;
+  locale: string;
+  supportEmail: string | null;
+  panelDomain: string | null;
+  logoUrl: string | null;
+  primaryColor: string | null;
+}
+
+const BRAND_COLS = {
+  displayName: brands.displayName,
+  locale: brands.locale,
+  supportEmail: brands.supportEmail,
+  panelDomain: brands.panelDomain,
+  logoUrl: brands.logoUrl,
+  colors: brands.colors,
+};
+
+function mapBrand(b: {
+  displayName: string;
+  locale: string;
+  supportEmail: string | null;
+  panelDomain: string | null;
+  logoUrl: string | null;
+  colors: unknown;
+}): BrandInfo {
+  const colors = (b.colors ?? {}) as { primary?: string };
+  return {
+    displayName: b.displayName,
+    locale: b.locale,
+    supportEmail: b.supportEmail,
+    panelDomain: b.panelDomain,
+    logoUrl: b.logoUrl,
+    primaryColor: colors.primary ?? null,
+  };
+}
+
+export async function getBrand(db: Db, tenantId: string): Promise<BrandInfo | null> {
+  const [b] = await db.select(BRAND_COLS).from(brands).where(eq(brands.tenantId, tenantId)).limit(1);
+  return b ? mapBrand(b) : null;
+}
+
+/** Resuelve la marca por su dominio de panel (white-label v2): sirve el login
+ *  branded antes de identificarse. Hostname normalizado a minúsculas. */
+export async function getBrandByDomain(db: Db, domain: string): Promise<BrandInfo | null> {
+  const host = (domain ?? "").toLowerCase().trim();
+  if (!host) return null;
+  const [b] = await db.select(BRAND_COLS).from(brands).where(eq(brands.panelDomain, host)).limit(1);
+  return b ? mapBrand(b) : null;
 }
 
 export async function upsertBrand(
   db: Db,
-  input: { tenantId: string; displayName: string; supportEmail?: string; locale?: string },
+  input: {
+    tenantId: string;
+    displayName: string;
+    supportEmail?: string;
+    locale?: string;
+    panelDomain?: string;
+    logoUrl?: string;
+    primaryColor?: string;
+  },
 ): Promise<void> {
   const values = {
     displayName: input.displayName,
     supportEmail: input.supportEmail ?? null,
     locale: input.locale ?? "es",
+    panelDomain: input.panelDomain ? input.panelDomain.toLowerCase().trim() : null,
+    logoUrl: input.logoUrl ?? null,
+    colors: input.primaryColor ? { primary: input.primaryColor } : null,
   };
   await db
     .insert(brands)

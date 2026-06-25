@@ -161,7 +161,16 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   (`core/vps.ts`): instancia con **energía (start/stop/reboot) + reinstalación de OS**
   (`VPS_TEMPLATES`) + acceso SSH + **Backups** + **Firewall** ✅. Driver `db:vps` (estado en
   `resource_items` kind `vps`, `onConflictDoUpdate`). `/panel/vps` + nav
-  Inicio/Sitios/Emails/Dominios/VPS. **4 módulos raíz del panel completos.**
+  Inicio/Sitios/Emails/Dominios/VPS.
+- ✅ **Módulo Object Storage (panel de cliente)** — `docs/15` + D-013. Recurso Tipo
+  `object-storage` (S3); `ObjectStorageManager`/`BucketOps` (info/list/create/
+  setAccess/delete **buckets** público-privado). Driver `db:object-storage`
+  (metadatos en `resource_items` kind `bucket`); `managed:r2`/`agent:minio` reales
+  cuando se atache backend. `/panel/storage` (índice + buckets + conexión S3) en nav
+  y dashboard. **Ultra liviano: el panel solo gestiona metadatos; los objetos los
+  mueve el cliente con su propia herramienta S3** (no proxiamos bytes). **VERIFICADO
+  EN VIVO. 5 módulos raíz del panel completos.** Bases MySQL/Postgres pospuestas (el
+  Tipo ya existe en el catálogo). Pendiente: access keys S3 (cifradas) + uso real.
 - ✅ **Inicio** (dashboard con conteos por módulo + accesos rápidos) · **UX/i18n
   (es/en) + a11y** (selector de idioma en footer, landmarks, focus, responsive) ·
   **Cuotas** (entitlements del plan aplicados: crear sitio respeta el límite).
@@ -182,6 +191,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   marca + email soporte + idioma (tabla `brands`). Un middleware resuelve la marca
   del tenant del actor y reemplaza "Paneli" en todo el panel (nombre + idioma por
   defecto). Aplica a sus clientes/resellers (heredan el tenant). Enlace desde el Inicio.
+- ✅ **White-label v2 (D-014): dominio propio + diseño**: `brands` añade `panelDomain`
+  (host vanity, único), `logoUrl`, `colors` (primario). El middleware resuelve la
+  marca **por `Host`** (login branded pre-sesión) y si no, por el tenant del actor;
+  luego **inyecta** el color (var CSS `--brand`, con `safeColor`) y el **logo** en la
+  cabecera de cualquier página del panel. `/panel/brand` gana logo/color/dominio. El
+  enganche del host al Worker (Cloudflare for SaaS custom hostname + DNS) es paso de
+  infra del owner; el app-layer (resolución por Host + diseño) está verificado.
 - ✅ **Hardening**: **CSRF** (middleware de Origin en POST `/panel/*`) + **cifrado de
   secretos en reposo** (`crypto.ts` AES-GCM; el token de agente se cifra al crear el
   Nodo y se descifra al usarlo; clave `SECRETS_KEY` env/secret, no-op sin ella).

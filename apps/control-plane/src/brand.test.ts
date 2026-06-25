@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { TenantTree } from "@paneli/core";
-import { createApp, type Repo } from "./app";
+import { createApp, type Repo, type BrandInfo } from "./app";
 
 const tree = new TenantTree([{ id: "owner", parentId: null }]);
 
@@ -56,5 +56,60 @@ describe("control-plane / White-label (marca)", () => {
     const res = await app.request("/panel/brand");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("/panel");
+  });
+});
+
+const RESELLER: BrandInfo = {
+  displayName: "Hosting Pepe",
+  locale: "es",
+  supportEmail: "soporte@pepe.com",
+  panelDomain: "panel.pepe.com",
+  logoUrl: "https://cdn.pepe.com/logo.png",
+  primaryColor: "#ff5500",
+};
+
+/** App con marca resoluble por dominio (white-label v2). */
+function makeDomainApp(byDomain: (host: string) => BrandInfo | null) {
+  return createApp({
+    version: "test",
+    getTree: async () => tree,
+    getActor: () => null, // el login no necesita sesión
+    getSessionActor: async () => null,
+    repo: { async listSubscriptions() { return []; } },
+    resolveBrandByDomain: async (host) => byDomain(host),
+  });
+}
+
+describe("control-plane / White-label v2 (dominio + diseño)", () => {
+  it("resuelve la marca por el Host del panel y la aplica al login (pre-sesión)", async () => {
+    const app = makeDomainApp((host) => (host === "panel.pepe.com" ? RESELLER : null));
+    const html = await (await app.request("http://panel.pepe.com/panel/login")).text();
+    expect(html).toContain("Hosting Pepe");
+    expect(html).not.toContain("Paneli");
+  });
+
+  it("inyecta el color de marca como variable CSS", async () => {
+    const app = makeDomainApp((host) => (host === "panel.pepe.com" ? RESELLER : null));
+    const html = await (await app.request("http://panel.pepe.com/panel/login")).text();
+    expect(html).toContain(":root{--brand:#ff5500}");
+  });
+
+  it("inyecta el logo en la cabecera", async () => {
+    const app = makeDomainApp((host) => (host === "panel.pepe.com" ? RESELLER : null));
+    const html = await (await app.request("http://panel.pepe.com/panel/login")).text();
+    expect(html).toContain('<img src="https://cdn.pepe.com/logo.png"');
+  });
+
+  it("dominio desconocido → marca por defecto, sin inyección", async () => {
+    const app = makeDomainApp(() => null);
+    const html = await (await app.request("http://otro.com/panel/login")).text();
+    expect(html).toContain("Paneli");
+    expect(html).not.toContain("--brand:#");
+  });
+
+  it("ignora un color inválido (no lo inyecta en el <style>)", async () => {
+    const app = makeDomainApp(() => ({ ...RESELLER, primaryColor: "rojo; } body{display:none}" }));
+    const html = await (await app.request("http://panel.pepe.com/panel/login")).text();
+    expect(html).not.toContain("body{display:none}");
   });
 });
