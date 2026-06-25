@@ -307,11 +307,18 @@ describe("panel — i18n y accesibilidad", () => {
     expect(h).toContain('href="?lang=en"');
   });
 
-  it("loginView en inglés traduce textos y nav", () => {
+  it("loginView en inglés traduce textos y footer", () => {
     const h = loginView("Paneli", "en");
     expect(h).toContain('lang="en"');
     expect(h).toContain("Sign in");
-    expect(h).toContain("Websites"); // nav traducido
+    expect(h).toContain("Create account");
+    expect(h).toContain("Your hosting platform"); // footer traducido
+  });
+
+  it("topnav traducido aparece en una vista de índice en inglés", () => {
+    const h = sitesIndexView({ brandName: "Paneli", role: "customer", tenantId: "t", accounts: [], locale: "en" });
+    expect(h).toContain("Websites"); // nav.sites en inglés
+    expect(h).toContain("Domains"); // nav.domains en inglés
   });
 
   it("sitesIndexView en inglés traduce título, vacío y botón", () => {
