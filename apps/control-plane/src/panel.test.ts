@@ -97,14 +97,16 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain('action="/panel/sites/r1/sites"'); // formulario de crear sitio
   });
 
-  it("siteContextView marca submódulos no listos como 'pronto'", () => {
+  it("siteContextView: el sidebar contextual lista los submódulos (todos listos, sin 'pronto')", () => {
     const h = siteContextView({
       brandName: "Paneli",
       account: { id: "r1", label: "x", status: "active", externalRef: "x" },
       active: "panel",
       sites: [],
     });
-    expect(h).toContain("pronto");
+    expect(h).toContain("Bases de datos"); // submódulo en el sidebar
+    expect(h).toContain("Avanzado");
+    expect(h).not.toContain("pronto"); // ya no quedan submódulos pendientes
   });
 
   it("siteContextView escapa el dominio (no inyecta HTML)", () => {
