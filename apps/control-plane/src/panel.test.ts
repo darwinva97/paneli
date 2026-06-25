@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView,
+  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView, brandView,
 } from "./panel";
 
 const VPS_INST = {
@@ -428,5 +428,15 @@ describe("panel — Comercial (vistas)", () => {
     expect(h).toContain("pend@x.com");
     expect(h).toContain('action="/panel/team/invite-customer"');
     expect(h).toContain('action="/panel/team/invite-reseller"');
+  });
+
+  it("brandView muestra el formulario con los valores actuales", () => {
+    const h = brandView({
+      brandName: "Paneli",
+      current: { displayName: "Hosting Ana", locale: "en", supportEmail: "s@x.com" },
+    });
+    expect(h).toContain('value="Hosting Ana"');
+    expect(h).toContain('value="s@x.com"');
+    expect(h).toContain('action="/panel/brand"');
   });
 });

@@ -9,7 +9,7 @@ import type {
 } from "@paneli/core";
 import type { Db } from "./client";
 import {
-  subscriptions, tenants, users, memberships, invitations, plans, planEntitlements, subscriptionEntitlements,
+  subscriptions, tenants, users, memberships, invitations, brands, plans, planEntitlements, subscriptionEntitlements,
   invoices, payments, resources, nodes, nodeCapabilities, resourceItems,
 } from "./schema";
 
@@ -95,6 +95,35 @@ export async function listMemberships(
     .from(memberships)
     .innerJoin(users, eq(memberships.userId, users.id))
     .where(inArray(memberships.tenantId, tenantIds));
+}
+
+// ── White-label: marca por tenant ─────────────────────────────────────────────
+
+export async function getBrand(
+  db: Db,
+  tenantId: string,
+): Promise<{ displayName: string; locale: string; supportEmail: string | null } | null> {
+  const [b] = await db
+    .select({ displayName: brands.displayName, locale: brands.locale, supportEmail: brands.supportEmail })
+    .from(brands)
+    .where(eq(brands.tenantId, tenantId))
+    .limit(1);
+  return b ?? null;
+}
+
+export async function upsertBrand(
+  db: Db,
+  input: { tenantId: string; displayName: string; supportEmail?: string; locale?: string },
+): Promise<void> {
+  const values = {
+    displayName: input.displayName,
+    supportEmail: input.supportEmail ?? null,
+    locale: input.locale ?? "es",
+  };
+  await db
+    .insert(brands)
+    .values({ tenantId: input.tenantId, ...values })
+    .onConflictDoUpdate({ target: brands.tenantId, set: values });
 }
 
 /** Todos los tenants (id+parentId) para construir el TenantTree (scoping). */

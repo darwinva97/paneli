@@ -153,7 +153,7 @@ ${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
 <table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
 <div class="card"><h2>${t(lc, "home.subs")} (${d.subscriptions.length})</h2>
 <table><thead><tr><th>${t(lc, "home.subs")}</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table>
-<p style="margin-top:10px"><a class="qbtn" href="/panel/team">Equipo →</a> <a class="qbtn" href="/panel/plans">Planes →</a> <a class="qbtn" href="/panel/invoices">Facturas →</a> <a class="qbtn" href="/panel/infra">Infraestructura →</a></p></div>`
+<p style="margin-top:10px"><a class="qbtn" href="/panel/team">Equipo →</a> <a class="qbtn" href="/panel/plans">Planes →</a> <a class="qbtn" href="/panel/invoices">Facturas →</a> <a class="qbtn" href="/panel/brand">Marca →</a> <a class="qbtn" href="/panel/infra">Infraestructura →</a></p></div>`
     : "";
 
   const body = `${topnav("home", lc)}
@@ -916,4 +916,29 @@ ${msg}
 <label for="ir-email">Email del reseller</label><input id="ir-email" name="email" type="email" placeholder="ana@correo.com" style="width:320px" required>
 <div style="margin-top:12px"><button>Invitar reseller</button></div></form></div>`;
   return layout("Equipo", d.brandName, body, lc);
+}
+
+// ── White-label: marca del tenant (owner/reseller) ─────────────────────────────
+
+export function brandView(d: {
+  brandName: string;
+  locale?: Locale;
+  current?: { displayName: string; locale: string; supportEmail: string | null };
+}): string {
+  const lc = d.locale ?? "es";
+  const dn = d.current?.displayName ?? "";
+  const se = d.current?.supportEmail ?? "";
+  const cl = d.current?.locale ?? "es";
+  const opt = (v: string, label: string) => `<option value="${v}"${cl === v ? " selected" : ""}>${label}</option>`;
+  const body = `${topnav("", lc)}
+<p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Marca</b></p>
+<h1>Marca (white-label)</h1>
+<p class="muted">Tu marca aplica a ti y a tus clientes/resellers: el nombre reemplaza a "Paneli" en el panel y el idioma se usa por defecto.</p>
+<div class="card"><h2>Tu marca</h2>
+<form method="post" action="/panel/brand">
+<label for="b-name">Nombre de marca</label><input id="b-name" name="displayName" type="text" value="${esc(dn)}" placeholder="Mi Hosting" style="width:320px" required>
+<label for="b-email">Email de soporte (opcional)</label><input id="b-email" name="supportEmail" type="email" value="${esc(se)}" placeholder="soporte@mimarca.com" style="width:320px">
+<label for="b-loc">Idioma por defecto</label><select id="b-loc" name="locale">${opt("es", "Español")}${opt("en", "English")}</select>
+<div style="margin-top:12px"><button>Guardar marca</button></div></form></div>`;
+  return layout("Marca", d.brandName, body, lc);
 }

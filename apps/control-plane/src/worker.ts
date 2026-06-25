@@ -10,6 +10,7 @@ import {
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
+  getBrand, upsertBrand,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
@@ -80,6 +81,9 @@ export default {
       listInvitations: (tenantIds) => listInvitations(db, tenantIds),
       inviteCustomer: (sellerTenantId, email) => createInvitation(db, { tenantId: sellerTenantId, role: "customer", email }),
       inviteReseller: (parentTenantId, name, email) => createResellerInvitation(db, { parentTenantId, name, email }),
+      // White-label: marca por tenant.
+      resolveBrand: (tenantId) => getBrand(db, tenantId),
+      upsertBrand: (input) => upsertBrand(db, input),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

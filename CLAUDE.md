@@ -176,10 +176,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   (se unen a tu tenant) o **resellers** (crea sub-tenant hijo + rol reseller_admin).
   Tabla `invitations` (por email); `bootstrapMembership(userId, email)` honra la
   invitación pendiente al registrarse (si no, crea owner). Enlace desde el Inicio.
-- ⏭️ MercadoPago (alta con redirect + **webhook**) cuando haya credenciales;
-  **white-label por tenant** (tabla `brands`); OAuth + verificación de email;
-  submódulos "pronto"; métricas; hardening (CSRF/rate-limit/cifrado); alta sobre
-  Nodos reales con `subscribeAndProvision` completo.
+- ✅ **White-label por tenant**: `/panel/brand` (owner/reseller) define nombre de
+  marca + email soporte + idioma (tabla `brands`). Un middleware resuelve la marca
+  del tenant del actor y reemplaza "Paneli" en todo el panel (nombre + idioma por
+  defecto). Aplica a sus clientes/resellers (heredan el tenant). Enlace desde el Inicio.
+- ⏭️ MercadoPago (alta con redirect + **webhook**) cuando haya credenciales; OAuth +
+  verificación de email; logo/colores de marca; submódulos "pronto"; métricas;
+  hardening (CSRF/rate-limit/cifrado); alta sobre Nodos reales con `subscribeAndProvision`.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

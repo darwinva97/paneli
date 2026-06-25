@@ -18,7 +18,7 @@ import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView, layout,
+  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView, brandView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -147,12 +147,18 @@ export interface AppDeps {
   listInvitations?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string; used: boolean }[]>;
   inviteCustomer?: (sellerTenantId: string, email: string) => Promise<string>;
   inviteReseller?: (parentTenantId: string, name: string, email: string) => Promise<string>;
+  // ── White-label: marca por tenant ──
+  resolveBrand?: (tenantId: string) => Promise<{ displayName: string; locale: string; supportEmail: string | null } | null>;
+  upsertBrand?: (input: { tenantId: string; displayName: string; supportEmail?: string; locale?: string }) => Promise<void>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
 
+type PanelVars = { brandName?: string; brandLocale?: string };
+type PanelCtx = Context<{ Variables: PanelVars }>;
+
 export function createApp(deps: AppDeps) {
-  const app = new Hono();
+  const app = new Hono<{ Variables: PanelVars }>();
 
   app.get("/health", (c) => c.json({ status: "ok", version: deps.version }));
 
@@ -176,16 +182,37 @@ export function createApp(deps: AppDeps) {
   });
 
   // ── Panel (frontend server-rendered; auth con better-auth/sesión) ───────────
-  const brand = () => deps.brandName ?? "Paneli";
-  // Idioma por petición: ?lang= (se persiste en cookie) → cookie → "es".
-  const localeOf = (c: Context): Locale => {
+  // White-label: la marca del tenant (si la hay) reemplaza a "Paneli".
+  const brand = (c: PanelCtx) => c.get("brandName") ?? deps.brandName ?? "Paneli";
+  // Idioma por petición: ?lang= (cookie) → idioma de la marca del tenant → "es".
+  const localeOf = (c: PanelCtx): Locale => {
     const q = c.req.query("lang");
-    const loc = resolveLocale({ query: q ?? null, cookie: getCookie(c, "lang") ?? null });
+    const loc = resolveLocale({
+      query: q ?? null,
+      cookie: getCookie(c, "lang") ?? null,
+      brand: c.get("brandLocale") ?? null,
+    });
     if (q) setCookie(c, "lang", loc, { path: "/", maxAge: 31536000 });
     return loc;
   };
+  // Resuelve la marca del tenant del actor para todas las páginas del panel.
+  app.use(async (c, next) => {
+    if ((c.req.path === "/panel" || c.req.path.startsWith("/panel/")) && deps.resolveBrand) {
+      const actor = deps.getSessionActor
+        ? await deps.getSessionActor(c.req.raw).catch(() => null)
+        : deps.getActor(c.req.raw);
+      if (actor) {
+        const b = await deps.resolveBrand(actor.tenantId).catch(() => null);
+        if (b) {
+          c.set("brandName", b.displayName);
+          if (b.locale) c.set("brandLocale", b.locale);
+        }
+      }
+    }
+    await next();
+  });
 
-  app.get("/panel/login", (c) => c.html(loginView(brand(), localeOf(c))));
+  app.get("/panel/login", (c) => c.html(loginView(brand(c), localeOf(c))));
 
   app.get("/panel/seed", async (c) => {
     if (!deps.seedDemo) return c.text("seed no disponible", 404);
@@ -193,7 +220,7 @@ export function createApp(deps: AppDeps) {
     return c.html(
       layout(
         "Seed",
-        brand(),
+        brand(c),
         `<h1>Datos demo</h1><p class="muted">${seeded ? "Sembrados ✅" : "Ya existían"}.</p><p><a href="/panel/login">Ir al login →</a></p>`,
       ),
     );
@@ -228,7 +255,7 @@ export function createApp(deps: AppDeps) {
     ]);
     return c.html(
       dashboardView({
-        brandName: brand(),
+        brandName: brand(c),
         role: actor.role,
         tenantId: actor.tenantId,
         counts: { sites, emails, domains, vps },
@@ -262,7 +289,7 @@ export function createApp(deps: AppDeps) {
       // DB vacía / tenant inválido → índice vacío
     }
     return c.html(
-      sitesIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+      sitesIndexView({ brandName: brand(c), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
     );
   });
 
@@ -318,7 +345,7 @@ export function createApp(deps: AppDeps) {
     }
     return c.html(
       siteContextView({
-        brandName: brand(), account, active, sites, databases, phpMyAdminUrl,
+        brandName: brand(c), account, active, sites, databases, phpMyAdminUrl,
         ftpAccounts, fileManagerUrl, dnsRecords, sslCertificates, apps,
         ...(siteQuota ? { siteQuota } : {}),
       }),
@@ -558,7 +585,7 @@ export function createApp(deps: AppDeps) {
       // DB vacía → índice vacío
     }
     return c.html(
-      emailsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+      emailsIndexView({ brandName: brand(c), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
     );
   });
 
@@ -592,7 +619,7 @@ export function createApp(deps: AppDeps) {
     } catch {
       // sin Nodo/agente o error → contenido vacío
     }
-    return c.html(emailContextView({ brandName: brand(), account, active, mailboxes, forwarders, aliases }));
+    return c.html(emailContextView({ brandName: brand(c), account, active, mailboxes, forwarders, aliases }));
   });
 
   app.post("/panel/emails/:id/mailboxes", async (c) => {
@@ -717,7 +744,7 @@ export function createApp(deps: AppDeps) {
     const message = c.req.query("msg");
     return c.html(
       domainsIndexView({
-        brandName: brand(),
+        brandName: brand(c),
         role: actor.role,
         tenantId: actor.tenantId,
         accounts,
@@ -760,7 +787,7 @@ export function createApp(deps: AppDeps) {
     } catch {
       // sin datos
     }
-    return c.html(domainContextView({ brandName: brand(), account, active, dnsRecords, contacts }));
+    return c.html(domainContextView({ brandName: brand(c), account, active, dnsRecords, contacts }));
   });
 
   app.post("/panel/domains/:id/dns", async (c) => {
@@ -854,7 +881,7 @@ export function createApp(deps: AppDeps) {
       // DB vacía → sin instancias
     }
     return c.html(
-      vpsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+      vpsIndexView({ brandName: brand(c), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
     );
   });
 
@@ -883,7 +910,7 @@ export function createApp(deps: AppDeps) {
     } catch {
       // sin datos → instancia por defecto
     }
-    return c.html(vpsContextView({ brandName: brand(), account, active, instance }));
+    return c.html(vpsContextView({ brandName: brand(c), account, active, instance }));
   });
 
   app.post("/panel/vps/:id/power", async (c) => {
@@ -935,7 +962,7 @@ export function createApp(deps: AppDeps) {
     ];
     const msg = c.req.query("msg");
     return c.html(
-      infraView({ brandName: brand(), locale: localeOf(c), nodes, attachables, ...(msg ? { message: msg } : {}) }),
+      infraView({ brandName: brand(c), locale: localeOf(c), nodes, attachables, ...(msg ? { message: msg } : {}) }),
     );
   });
 
@@ -1020,7 +1047,7 @@ export function createApp(deps: AppDeps) {
     if (!adminOnly(actor.role)) return c.redirect("/panel");
     const scope = (await deps.getTree()).subtree(actor.tenantId);
     const plans = deps.listPlans ? await deps.listPlans(scope).catch(() => []) : [];
-    return c.html(plansView({ brandName: brand(), locale: localeOf(c), plans }));
+    return c.html(plansView({ brandName: brand(c), locale: localeOf(c), plans }));
   });
 
   app.post("/panel/plans", async (c) => {
@@ -1067,7 +1094,7 @@ export function createApp(deps: AppDeps) {
     if (!actor) return c.redirect("/panel/login");
     const scope = (await deps.getTree()).subtree(actor.tenantId);
     const invoices = deps.listInvoices ? await deps.listInvoices(scope).catch(() => []) : [];
-    return c.html(invoicesView({ brandName: brand(), locale: localeOf(c), invoices }));
+    return c.html(invoicesView({ brandName: brand(c), locale: localeOf(c), invoices }));
   });
 
   app.post("/panel/invoices/:id/pay", async (c) => {
@@ -1093,7 +1120,7 @@ export function createApp(deps: AppDeps) {
     const members = deps.listMemberships ? await deps.listMemberships(scope).catch(() => []) : [];
     const invites = deps.listInvitations ? await deps.listInvitations(scope).catch(() => []) : [];
     const msg = c.req.query("msg");
-    return c.html(teamView({ brandName: brand(), locale: localeOf(c), members, invites, ...(msg ? { message: msg } : {}) }));
+    return c.html(teamView({ brandName: brand(c), locale: localeOf(c), members, invites, ...(msg ? { message: msg } : {}) }));
   });
 
   app.post("/panel/team/invite-customer", async (c) => {
@@ -1126,6 +1153,33 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/team?msg=${encodeURIComponent(`Reseller invitado: ${email}`)}`);
+  });
+
+  // ── White-label: marca del tenant (owner/reseller) ──────────────────────────
+  app.get("/panel/brand", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const cur = deps.resolveBrand ? await deps.resolveBrand(actor.tenantId).catch(() => null) : null;
+    return c.html(brandView({ brandName: brand(c), locale: localeOf(c), ...(cur ? { current: cur } : {}) }));
+  });
+
+  app.post("/panel/brand", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const f = await c.req.parseBody();
+    const displayName = String(f["displayName"] ?? "").trim();
+    const supportEmail = String(f["supportEmail"] ?? "").trim();
+    const locale = String(f["locale"] ?? "es").trim();
+    if (deps.upsertBrand && displayName) {
+      try {
+        await deps.upsertBrand({ tenantId: actor.tenantId, displayName, locale, ...(supportEmail ? { supportEmail } : {}) });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/brand");
   });
 
   return app;

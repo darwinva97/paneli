@@ -17,7 +17,7 @@ import {
   itemQuota, createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
-  bootstrapMembership, membershipForUser,
+  bootstrapMembership, membershipForUser, getBrand, upsertBrand,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -287,5 +287,15 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     await db.insert(users).values({ id: "solo", email: "solo@x.com" });
     await bootstrapMembership(db, "solo", "solo@x.com");
     expect((await membershipForUser(db, "solo"))?.role).toBe("owner_admin");
+  });
+
+  it("white-label: upsertBrand crea y actualiza la marca del tenant", async () => {
+    expect(await getBrand(db, A.tenant)).toBeNull();
+    await upsertBrand(db, { tenantId: A.tenant, displayName: "Hosting Ana", supportEmail: "a@x.com", locale: "en" });
+    expect(await getBrand(db, A.tenant)).toEqual({ displayName: "Hosting Ana", locale: "en", supportEmail: "a@x.com" });
+    await upsertBrand(db, { tenantId: A.tenant, displayName: "Ana Cloud" }); // actualiza (locale default es)
+    const b = await getBrand(db, A.tenant);
+    expect(b?.displayName).toBe("Ana Cloud");
+    expect(b?.locale).toBe("es");
   });
 });
