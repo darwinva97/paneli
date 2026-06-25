@@ -196,6 +196,24 @@ export function createApp(deps: AppDeps) {
     if (q) setCookie(c, "lang", loc, { path: "/", maxAge: 31536000 });
     return loc;
   };
+  // CSRF: rechaza POST al panel cuyo Origin no coincida con el host (defensa en
+  // profundidad junto a la cookie SameSite de la sesión). Sin Origin (no-navegador)
+  // se permite. No aplica a /api/auth/* (better-auth gestiona el suyo).
+  app.use(async (c, next) => {
+    if (c.req.method === "POST" && c.req.path.startsWith("/panel")) {
+      const origin = c.req.header("origin");
+      if (origin) {
+        try {
+          if (new URL(origin).host !== new URL(c.req.url).host) {
+            return c.text("CSRF: origen no permitido", 403);
+          }
+        } catch {
+          return c.text("CSRF: origen inválido", 403);
+        }
+      }
+    }
+    await next();
+  });
   // Resuelve la marca del tenant del actor para todas las páginas del panel.
   app.use(async (c, next) => {
     if ((c.req.path === "/panel" || c.req.path.startsWith("/panel/")) && deps.resolveBrand) {

@@ -17,16 +17,35 @@ import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
 import { createApp } from "./app";
 import { actorFromHeaders } from "./context";
 import { createAuth } from "./auth";
+import { encryptSecret, decryptSecret } from "./crypto";
 
 export interface Env {
   DATABASE_URL: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
+  /** Clave AES-GCM (base64, 32 bytes) para cifrar secretos en reposo. Opcional. */
+  SECRETS_KEY?: string;
 }
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const db = createNeonDb(env.DATABASE_URL);
+    const key = env.SECRETS_KEY;
+    // Repo que descifra el token de agente al leer recursos con Nodo asignado.
+    const baseRepo = subscriptionsRepo(db);
+    const repo = {
+      ...baseRepo,
+      getWebResource: async (id: string, ids: string[]) => {
+        const a = await baseRepo.getWebResource(id, ids);
+        if (a?.agent?.agentToken) a.agent.agentToken = await decryptSecret(a.agent.agentToken, key);
+        return a;
+      },
+      getEmailResource: async (id: string, ids: string[]) => {
+        const a = await baseRepo.getEmailResource(id, ids);
+        if (a?.agent?.agentToken) a.agent.agentToken = await decryptSecret(a.agent.agentToken, key);
+        return a;
+      },
+    };
     const auth = createAuth(db, {
       secret: env.BETTER_AUTH_SECRET,
       baseURL: env.BETTER_AUTH_URL,
@@ -38,7 +57,7 @@ export default {
       brandName: "Paneli",
       getActor: (r) => actorFromHeaders(r.headers),
       getTree: async () => new TenantTree(await listTenants(db)),
-      repo: subscriptionsRepo(db),
+      repo,
       // Sin Nodo real → ManagementDriver respaldado en la BD (persistente entre
       // isolates); con Nodo → agente real.
       resolveManager: (account) => (account.agent ? agentWebManagement() : dbWebManagement(db)),
@@ -54,15 +73,16 @@ export default {
       ensureSampleVps: (tenantId, userId) => ensureSampleVps(db, tenantId, userId),
       // Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos.
       listNodes: (tenantIds) => listNodes(db, tenantIds),
-      createNode: (input) => createNode(db, input),
+      createNode: async (input) => createNode(db, { ...input, agentToken: await encryptSecret(input.agentToken, key) }),
       deleteNode: (nodeId, tenantIds) => deleteNode(db, nodeId, tenantIds),
       attachNode: (resourceId, nodeId, tenantIds) => attachNode(db, resourceId, nodeId, tenantIds),
       pingNode: async (nodeId, tenantIds) => {
         const n = await getNode(db, nodeId, tenantIds);
         if (!n?.agentUrl) return "unknown";
+        const token = await decryptSecret(n.agentToken ?? "", key);
         let status = "offline";
         try {
-          const res = await fetch(`${n.agentUrl}/health`, n.agentToken ? { headers: { "X-Agent-Token": n.agentToken } } : {});
+          const res = await fetch(`${n.agentUrl}/health`, token ? { headers: { "X-Agent-Token": token } } : {});
           status = res.ok ? "online" : "offline";
         } catch {
           status = "offline";

@@ -180,9 +180,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   marca + email soporte + idioma (tabla `brands`). Un middleware resuelve la marca
   del tenant del actor y reemplaza "Paneli" en todo el panel (nombre + idioma por
   defecto). Aplica a sus clientes/resellers (heredan el tenant). Enlace desde el Inicio.
-- ⏭️ MercadoPago (alta con redirect + **webhook**) cuando haya credenciales; OAuth +
-  verificación de email; logo/colores de marca; submódulos "pronto"; métricas;
-  hardening (CSRF/rate-limit/cifrado); alta sobre Nodos reales con `subscribeAndProvision`.
+- ✅ **Hardening**: **CSRF** (middleware de Origin en POST `/panel/*`) + **cifrado de
+  secretos en reposo** (`crypto.ts` AES-GCM; el token de agente se cifra al crear el
+  Nodo y se descifra al usarlo; clave `SECRETS_KEY` env/secret, no-op sin ella).
+- ⏭️ MercadoPago (redirect + **webhook**) cuando haya credenciales; OAuth +
+  verificación de email; logo/colores de marca; submódulos "pronto" (Sitios
+  Rendimiento/Avanzado, Emails Catch-all/Registros, Dominios Transferencia); métricas;
+  rate-limit; alta sobre Nodos reales con `subscribeAndProvision`.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).
