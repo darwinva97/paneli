@@ -152,7 +152,8 @@ ${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
     ? `<div class="card"><h2>${t(lc, "home.scope")} (${d.scopeTenants.length})</h2>
 <table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
 <div class="card"><h2>${t(lc, "home.subs")} (${d.subscriptions.length})</h2>
-<table><thead><tr><th>${t(lc, "home.subs")}</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table></div>`
+<table><thead><tr><th>${t(lc, "home.subs")}</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table>
+<p style="margin-top:10px"><a class="qbtn" href="/panel/infra">Infraestructura (Nodos) →</a></p></div>`
     : "";
 
   const body = `${topnav("home", lc)}
@@ -723,4 +724,67 @@ function vpsAccessPanel(inst: VpsInstance): string {
 <p class="muted">Conéctate a la instancia por SSH:</p>
 <p><code>ssh root@${esc(inst.ip)}</code></p>
 <p class="muted">El terminal en navegador y las claves SSH llegan en un próximo slice.</p></div>`;
+}
+
+// ── Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos ──
+
+export function infraView(d: {
+  brandName: string;
+  locale?: Locale;
+  nodes: { id: string; name: string; region: string | null; agentUrl: string | null; status: string; capabilities: string[] }[];
+  attachables: { id: string; label: string; kind: string }[];
+  message?: string;
+}): string {
+  const lc = d.locale ?? "es";
+  const statusPill = (s: string) =>
+    s === "online"
+      ? '<span class="pill" style="background:#ecfdf5;color:#059669;border-color:#a7f3d0">online</span>'
+      : s === "offline"
+        ? '<span class="pill" style="background:#fef2f2;color:#b91c1c;border-color:#fecaca">offline</span>'
+        : `<span class="pill">${esc(s)}</span>`;
+  const rows = d.nodes.length
+    ? d.nodes
+        .map(
+          (n) =>
+            `<tr><td><code>${esc(n.name)}</code><div class="muted" style="font-size:12px">${esc(n.agentUrl ?? "")}</div></td><td>${esc(n.region ?? "—")}</td><td class="muted">${esc(n.capabilities.join(", ") || "—")}</td><td>${statusPill(n.status)}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/infra/nodes/${n.id}/ping" style="display:inline"><button>Ping</button></form> ` +
+            `<form method="post" action="/panel/infra/nodes/${n.id}/delete" style="display:inline" onsubmit="return confirm('¿Borrar nodo?')"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted">No hay nodos registrados. Registra uno abajo.</td></tr>`;
+  const msg = d.message ? `<p class="muted">${esc(d.message)}</p>` : "";
+  const resOpts = d.attachables.map((r) => `<option value="${r.id}">[${esc(r.kind)}] ${esc(r.label)}</option>`).join("");
+  const nodeOpts = d.nodes.map((n) => `<option value="${n.id}">${esc(n.name)}</option>`).join("");
+  const attachCard =
+    d.nodes.length && d.attachables.length
+      ? `<div class="card"><h2>Atachar un nodo a un recurso</h2>
+<p class="muted">Atachar activa el agente real: las operaciones de ese recurso pasan a ejecutarse en el nodo (en vez de la persistencia demo).</p>
+<form method="post" action="/panel/infra/attach">
+<label for="at-res">Recurso</label><select id="at-res" name="resourceId">${resOpts}</select>
+<label for="at-node">Nodo</label><select id="at-node" name="nodeId">${nodeOpts}</select>
+<div style="margin-top:12px"><button>Atachar</button></div></form></div>`
+      : "";
+  const body = `${topnav("", lc)}
+<p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Infraestructura</b></p>
+<h1>Infraestructura — Nodos</h1>
+<p class="muted">Registra servidores con el agente para aprovisionar de verdad. Cada nodo expone su <code>agentUrl</code> + token; las capacidades dicen qué tipos de servicio puede atender.</p>
+${msg}
+<div class="card"><h2>Nodos (${d.nodes.length})</h2>
+<table><thead><tr><th>Nodo</th><th>Región</th><th>Capacidades</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+${attachCard}
+<div class="card"><h2>Registrar un nodo</h2>
+<form method="post" action="/panel/infra/nodes">
+<label for="nd-name">Nombre</label><input id="nd-name" name="name" type="text" placeholder="nodo-lima-1" style="width:320px" required>
+<label for="nd-region">Región (opcional)</label><input id="nd-region" name="region" type="text" placeholder="sa-east-1" style="width:320px">
+<label for="nd-url">Agent URL</label><input id="nd-url" name="agentUrl" type="url" placeholder="https://mi-servidor:8443" style="width:320px" required>
+<label for="nd-tok">Agent token</label><input id="nd-tok" name="agentToken" type="text" placeholder="token del agente" style="width:320px" required>
+<label>Capacidades</label>
+<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+<label style="display:inline;font-size:14px"><input type="checkbox" name="cap_web" checked> web</label>
+<label style="display:inline;font-size:14px"><input type="checkbox" name="cap_email"> email</label>
+<label style="display:inline;font-size:14px"><input type="checkbox" name="cap_db"> db</label>
+<label style="display:inline;font-size:14px"><input type="checkbox" name="cap_dns"> dns</label>
+</div>
+<div style="margin-top:12px"><button>Registrar nodo</button></div></form></div>`;
+  return layout("Infraestructura", d.brandName, body, lc);
 }

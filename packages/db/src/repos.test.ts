@@ -14,7 +14,7 @@ import {
   subscriptionsRepo, listTenants, loadPlanWithEntitlements, createSubscription,
   saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
   listWebResources, getWebResource, ensureSampleWebAccount, registerDomain, listDomainResources,
-  itemQuota,
+  itemQuota, createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -199,5 +199,34 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     const q = await itemQuota(db, r!.id, r!.ref ?? "", "web", "site", "sites");
     expect(q.limit).toBe(10); // del planEntitlement del alta {sites:10}
     expect(q.used).toBe(0); // sin items kind=site para ese recurso
+  });
+
+  it("nodos: crear/listar/atachar (activa agente)/estado/borrar, con scoping", async () => {
+    const nodeId = await createNode(db, {
+      tenantId: A.tenant,
+      name: "nodo-1",
+      region: "sa-east",
+      agentUrl: "https://n1.test",
+      agentToken: "tok",
+      capabilities: ["web", "db"],
+    });
+    const list = await listNodes(db, [A.tenant]);
+    const n = list.find((x) => x.id === nodeId);
+    expect(n?.capabilities.slice().sort()).toEqual(["db", "web"]);
+
+    // Atachar al recurso web del alta → getWebResource trae el contexto del agente.
+    const [r] = await db.select({ id: resources.id }).from(resources).where(eq(resources.serviceType, "web")).limit(1);
+    expect(await attachNode(db, r!.id, nodeId, [A.tenant])).toBe(true);
+    const ctx = await getWebResource(db, r!.id, [A.tenant]);
+    expect(ctx?.agent).toEqual({ agentUrl: "https://n1.test", agentToken: "tok" });
+
+    await setNodeStatus(db, nodeId, "online");
+    expect((await listNodes(db, [A.tenant])).find((x) => x.id === nodeId)?.status).toBe("online");
+
+    // Scoping: otro tenant no ve el nodo.
+    expect(await getNode(db, nodeId, ["99999999-9999-9999-9999-999999999999"])).toBeNull();
+
+    await deleteNode(db, nodeId, [A.tenant]);
+    expect(await listNodes(db, [A.tenant])).toHaveLength(0);
   });
 });

@@ -18,7 +18,7 @@ import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, layout,
+  vpsIndexView, vpsContextView, infraView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -31,6 +31,16 @@ export interface WebAccount {
   id: string;
   label: string;
   status: string;
+}
+
+/** Nodo de infraestructura (servidor con el agente) en la vista de owner. */
+export interface InfraNode {
+  id: string;
+  name: string;
+  region: string | null;
+  agentUrl: string | null;
+  status: string;
+  capabilities: string[];
 }
 
 /** Cuenta + contexto para operar (externalRef + agente del Nodo, si lo tiene). */
@@ -87,6 +97,21 @@ export interface AppDeps {
   resolveVpsManager?: (account: WebAccountCtx) => VpsManager;
   /** Crea (idempotente) una instancia VPS de ejemplo bajo el tenant. */
   ensureSampleVps?: (tenantId: string, userId: string) => Promise<string>;
+  // ── Infraestructura (owner/reseller): Nodos con el agente ──
+  listNodes?: (tenantIds: string[]) => Promise<InfraNode[]>;
+  createNode?: (input: {
+    tenantId: string;
+    name: string;
+    region?: string;
+    agentUrl: string;
+    agentToken: string;
+    capabilities: string[];
+  }) => Promise<string>;
+  deleteNode?: (nodeId: string, tenantIds: string[]) => Promise<void>;
+  /** Atacha un Nodo a un Recurso (activa el path agent:*). Devuelve si tuvo efecto. */
+  attachNode?: (resourceId: string, nodeId: string, tenantIds: string[]) => Promise<boolean>;
+  /** Comprueba la salud del agente del Nodo y devuelve el nuevo estado. */
+  pingNode?: (nodeId: string, tenantIds: string[]) => Promise<string>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -856,6 +881,99 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/vps/${account.id}?m=os`);
+  });
+
+  // ── Infraestructura (owner/reseller): Nodos con el agente ───────────────────
+  const adminOnly = (role: string) => role === "owner_admin" || role === "reseller_admin";
+
+  app.get("/panel/infra", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const scope = (await deps.getTree()).subtree(actor.tenantId);
+    const nodes = deps.listNodes ? await deps.listNodes(scope).catch(() => []) : [];
+    const web = deps.repo.listWebResources ? await deps.repo.listWebResources(scope).catch(() => []) : [];
+    const email = deps.repo.listEmailResources ? await deps.repo.listEmailResources(scope).catch(() => []) : [];
+    const attachables = [
+      ...web.map((r) => ({ id: r.id, label: r.label, kind: "web" })),
+      ...email.map((r) => ({ id: r.id, label: r.label, kind: "email" })),
+    ];
+    const msg = c.req.query("msg");
+    return c.html(
+      infraView({ brandName: brand(), locale: localeOf(c), nodes, attachables, ...(msg ? { message: msg } : {}) }),
+    );
+  });
+
+  app.post("/panel/infra/nodes", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const agentUrl = String(f["agentUrl"] ?? "").trim();
+    const agentToken = String(f["agentToken"] ?? "").trim();
+    const region = String(f["region"] ?? "").trim();
+    const capabilities = ["web", "email", "db", "dns"].filter((k) => f[`cap_${k}`]);
+    if (deps.createNode && name && agentUrl && agentToken) {
+      try {
+        await deps.createNode({ tenantId: actor.tenantId, name, agentUrl, agentToken, capabilities, ...(region ? { region } : {}) });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/infra");
+  });
+
+  app.post("/panel/infra/nodes/:id/delete", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    if (deps.deleteNode) {
+      const scope = (await deps.getTree()).subtree(actor.tenantId);
+      try {
+        await deps.deleteNode(c.req.param("id"), scope);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/infra");
+  });
+
+  app.post("/panel/infra/nodes/:id/ping", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    let status = "unknown";
+    if (deps.pingNode) {
+      const scope = (await deps.getTree()).subtree(actor.tenantId);
+      try {
+        status = await deps.pingNode(c.req.param("id"), scope);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/infra?msg=${encodeURIComponent(`Estado del nodo: ${status}`)}`);
+  });
+
+  app.post("/panel/infra/attach", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const f = await c.req.parseBody();
+    const resourceId = String(f["resourceId"] ?? "");
+    const nodeId = String(f["nodeId"] ?? "");
+    let ok = false;
+    if (deps.attachNode && resourceId && nodeId) {
+      const scope = (await deps.getTree()).subtree(actor.tenantId);
+      try {
+        ok = await deps.attachNode(resourceId, nodeId, scope);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(
+      `/panel/infra?msg=${encodeURIComponent(ok ? "Nodo atachado al recurso (ahora usa el agente real)." : "No se pudo atachar.")}`,
+    );
   });
 
   return app;

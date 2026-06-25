@@ -10,7 +10,7 @@ import type {
 import type { Db } from "./client";
 import {
   subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements,
-  invoices, resources, nodes, resourceItems,
+  invoices, resources, nodes, nodeCapabilities, resourceItems,
 } from "./schema";
 
 // ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
@@ -267,6 +267,99 @@ export async function itemQuota(
 
 export const siteQuota = (db: Db, resourceId: string, externalRef: string) =>
   itemQuota(db, resourceId, externalRef, "web", "site", "sites");
+
+// ── Infraestructura: Nodos (servidores con el agente) ─────────────────────────
+
+export interface NodeRow {
+  id: string;
+  name: string;
+  region: string | null;
+  agentUrl: string | null;
+  status: string;
+  capabilities: string[];
+}
+
+/** Registra un Nodo (servidor con el agente) bajo el tenant + sus capacidades. */
+export async function createNode(
+  db: Db,
+  input: { tenantId: string; name: string; region?: string; agentUrl: string; agentToken: string; capabilities: string[] },
+): Promise<string> {
+  const [n] = await db
+    .insert(nodes)
+    .values({
+      tenantId: input.tenantId,
+      name: input.name,
+      region: input.region ?? null,
+      agentUrl: input.agentUrl,
+      agentToken: input.agentToken,
+      status: "unknown",
+    })
+    .returning({ id: nodes.id });
+  const caps = input.capabilities.filter(Boolean);
+  if (caps.length) await db.insert(nodeCapabilities).values(caps.map((serviceType) => ({ nodeId: n!.id, serviceType })));
+  return n!.id;
+}
+
+/** Nodos del alcance, con sus capacidades. */
+export async function listNodes(db: Db, tenantIds: string[]): Promise<NodeRow[]> {
+  if (tenantIds.length === 0) return [];
+  const ns = await db
+    .select({ id: nodes.id, name: nodes.name, region: nodes.region, agentUrl: nodes.agentUrl, status: nodes.status })
+    .from(nodes)
+    .where(inArray(nodes.tenantId, tenantIds));
+  if (ns.length === 0) return [];
+  const caps = await db
+    .select()
+    .from(nodeCapabilities)
+    .where(inArray(nodeCapabilities.nodeId, ns.map((n) => n.id)));
+  const byNode = new Map<string, string[]>();
+  for (const c of caps) byNode.set(c.nodeId, [...(byNode.get(c.nodeId) ?? []), c.serviceType]);
+  return ns.map((n) => ({ ...n, capabilities: byNode.get(n.id) ?? [] }));
+}
+
+/** Contexto de agente de un Nodo (para hacerle ping), acotado al alcance. */
+export async function getNode(
+  db: Db,
+  nodeId: string,
+  tenantIds: string[],
+): Promise<{ id: string; agentUrl: string | null; agentToken: string | null } | null> {
+  if (tenantIds.length === 0) return null;
+  const [n] = await db
+    .select({ id: nodes.id, agentUrl: nodes.agentUrl, agentToken: nodes.agentToken })
+    .from(nodes)
+    .where(and(eq(nodes.id, nodeId), inArray(nodes.tenantId, tenantIds)))
+    .limit(1);
+  return n ?? null;
+}
+
+export async function deleteNode(db: Db, nodeId: string, tenantIds: string[]): Promise<void> {
+  if (tenantIds.length === 0) return;
+  await db.delete(nodes).where(and(eq(nodes.id, nodeId), inArray(nodes.tenantId, tenantIds)));
+}
+
+export async function setNodeStatus(db: Db, nodeId: string, status: string): Promise<void> {
+  await db.update(nodes).set({ status }).where(eq(nodes.id, nodeId));
+}
+
+/** Atacha un Nodo a un Recurso (ambos en el alcance): activa el path `agent:*`. */
+export async function attachNode(db: Db, resourceId: string, nodeId: string, tenantIds: string[]): Promise<boolean> {
+  if (tenantIds.length === 0) return false;
+  const [n] = await db
+    .select({ id: nodes.id })
+    .from(nodes)
+    .where(and(eq(nodes.id, nodeId), inArray(nodes.tenantId, tenantIds)))
+    .limit(1);
+  if (!n) return false;
+  const [r] = await db
+    .select({ id: resources.id })
+    .from(resources)
+    .innerJoin(subscriptions, eq(resources.subscriptionId, subscriptions.id))
+    .where(and(eq(resources.id, resourceId), inArray(subscriptions.tenantId, tenantIds)))
+    .limit(1);
+  if (!r) return false;
+  await db.update(resources).set({ nodeId }).where(eq(resources.id, resourceId));
+  return true;
+}
 
 export const listVpsResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "vps");
 export const getVpsResource = (db: Db, resourceId: string, tenantIds: string[]) =>

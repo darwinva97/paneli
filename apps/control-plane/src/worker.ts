@@ -7,6 +7,7 @@ import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
   ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
   dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota,
+  createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
@@ -48,6 +49,24 @@ export default {
       // VPS: el aprovisionamiento real necesita un ComputeProvider → de momento db:vps.
       resolveVpsManager: () => dbVpsManagement(db),
       ensureSampleVps: (tenantId, userId) => ensureSampleVps(db, tenantId, userId),
+      // Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos.
+      listNodes: (tenantIds) => listNodes(db, tenantIds),
+      createNode: (input) => createNode(db, input),
+      deleteNode: (nodeId, tenantIds) => deleteNode(db, nodeId, tenantIds),
+      attachNode: (resourceId, nodeId, tenantIds) => attachNode(db, resourceId, nodeId, tenantIds),
+      pingNode: async (nodeId, tenantIds) => {
+        const n = await getNode(db, nodeId, tenantIds);
+        if (!n?.agentUrl) return "unknown";
+        let status = "offline";
+        try {
+          const res = await fetch(`${n.agentUrl}/health`, n.agentToken ? { headers: { "X-Agent-Token": n.agentToken } } : {});
+          status = res.ok ? "online" : "offline";
+        } catch {
+          status = "offline";
+        }
+        await setNodeStatus(db, nodeId, status);
+        return status;
+      },
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

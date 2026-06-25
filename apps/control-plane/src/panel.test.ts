@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView,
+  vpsIndexView, vpsContextView, infraView,
 } from "./panel";
 
 const VPS_INST = {
@@ -363,5 +363,31 @@ describe("panel — i18n y accesibilidad", () => {
     });
     expect(h).toContain("My panel");
     expect(h).toContain("Quick actions");
+  });
+});
+
+describe("panel — Infraestructura (vista)", () => {
+  it("infraView muestra nodos, registro y atachado", () => {
+    const h = infraView({
+      brandName: "Paneli",
+      nodes: [{ id: "n1", name: "nodo-1", region: "sa", agentUrl: "https://n1", status: "online", capabilities: ["web"] }],
+      attachables: [{ id: "r1", label: "acct", kind: "web" }],
+    });
+    expect(h).toContain("nodo-1");
+    expect(h).toContain("online");
+    expect(h).toContain('action="/panel/infra/nodes"'); // registrar
+    expect(h).toContain('action="/panel/infra/attach"'); // atachar
+  });
+
+  it("dashboard owner enlaza a Infraestructura", () => {
+    const h = dashboardView({
+      brandName: "Paneli",
+      role: "owner_admin",
+      tenantId: "t1",
+      counts: { sites: 0, emails: 0, domains: 0, vps: 0 },
+      scopeTenants: ["t1"],
+      subscriptions: [],
+    });
+    expect(h).toContain('href="/panel/infra"');
   });
 });

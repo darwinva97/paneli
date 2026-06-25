@@ -160,9 +160,17 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   (`VPS_TEMPLATES`) + acceso SSH ✅ (Backups/Firewall ⏭️). Driver `db:vps` (estado en
   `resource_items` kind `vps`, `onConflictDoUpdate`). `/panel/vps` + nav
   Inicio/Sitios/Emails/Dominios/VPS. **4 módulos raíz del panel completos.**
-- ⏭️ Vistas con acciones (crear plan, alta + pago MercadoPago, métricas), OAuth,
-  white-label, **Inicio** (resumen/alertas). Hacerlo real = Nodo+agente / registrador /
-  ComputeProvider.
+- ✅ **Inicio** (dashboard con conteos por módulo + accesos rápidos) · **UX/i18n
+  (es/en) + a11y** (selector de idioma en footer, landmarks, focus, responsive) ·
+  **Cuotas** (entitlements del plan aplicados: crear sitio respeta el límite).
+- ✅ **Infraestructura — Nodos (`docs/12`)**: vista owner/reseller para registrar
+  Nodos (agentUrl+token+capacidades), **ping** (health-check), borrar y **atachar a
+  un Recurso** → activa el path `agent:*` real. **Puente a producción**: registrar el
+  Nodo real + atacharlo y el panel opera contra el agente (el agente Go debe exponer
+  los endpoints de docs/08 y docs/10).
+- ⏭️ Flujo comercial (builder de planes, alta + pago MercadoPago + webhook,
+  invitaciones, white-label, UI de facturas); OAuth + verificación de email;
+  submódulos "pronto"; métricas; hardening (CSRF/rate-limit/cifrado).
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).
