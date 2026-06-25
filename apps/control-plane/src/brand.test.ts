@@ -100,11 +100,12 @@ describe("control-plane / White-label v2 (dominio + diseño)", () => {
     expect(html).toContain('<img src="https://cdn.pepe.com/logo.png"');
   });
 
-  it("dominio desconocido → marca por defecto, sin inyección", async () => {
+  it("dominio desconocido → marca por defecto, sin inyección extra", async () => {
     const app = makeDomainApp(() => null);
     const html = await (await app.request("http://otro.com/panel/login")).text();
     expect(html).toContain("Paneli");
-    expect(html).not.toContain("--brand:#");
+    // El STYLE trae el default `--brand:#2563eb`; sin inyección hay UNA sola ocurrencia.
+    expect((html.match(/--brand:/g) || []).length).toBe(1);
   });
 
   it("ignora un color inválido (no lo inyecta en el <style>)", async () => {
