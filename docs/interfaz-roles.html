@@ -136,6 +136,7 @@
       <div class="mod"><div class="ico">✉️</div><div><div class="mt">Emails</div><div class="ms">Buzones · Reenviadores · Alias · Catch-all · Registros.</div></div></div>
       <div class="mod"><div class="ico">🔗</div><div><div class="mt">Dominios</div><div class="ms">Registro · DNS · Contactos · Transferencia.</div></div></div>
       <div class="mod"><div class="ico">🖥️</div><div><div class="mt">VPS</div><div class="ms">Energía · Reinstalar SO · Acceso SSH · Backups · Firewall.</div></div></div>
+      <div class="mod"><div class="ico">🪣</div><div><div class="mt">Object Storage</div><div class="ms">Buckets (público/privado) · Conexión S3. Ultra liviano: solo metadatos.</div></div></div>
     </div>
     <div class="card zone adm">
       <h3>⚙️ Administración</h3>
@@ -166,6 +167,7 @@
         <tr><td class="modname">Emails <small>/panel/emails</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
         <tr><td class="modname">Dominios <small>/panel/domains</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
         <tr><td class="modname">VPS <small>/panel/vps</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
+        <tr><td class="modname">Object Storage <small>/panel/storage</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
         <tr class="adminband"><td class="modname">Equipo / invitar reseller <small>/panel/team</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
         <tr class="adminband"><td class="modname">Planes <small>/panel/plans</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
         <tr class="adminband"><td class="modname">Facturas <small>/panel/invoices</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
@@ -226,7 +228,9 @@
         <li><span class="tag ok">LISTO</span> Multi-tenancy + scoping por árbol, verificado e2e</li>
         <li><span class="tag ok">LISTO</span> Auth real (better-auth: email/contraseña, roles, admin)</li>
         <li><span class="tag ok">LISTO</span> Panel server-rendered (login + dashboard por rol)</li>
-        <li><span class="tag ok">LISTO</span> Módulos cliente: Sitios · Emails · Dominios · VPS</li>
+        <li><span class="tag ok">LISTO</span> Módulos cliente: Sitios · Emails · Dominios · VPS · Object Storage</li>
+        <li><span class="tag ok">LISTO</span> Object Storage (buckets S3, ultra liviano) — verificado en vivo</li>
+        <li><span class="tag ok">LISTO</span> White-label v2: diseño (logo + color) en vivo; dominio propio por Host (atar hostname en Cloudflare)</li>
         <li><span class="tag ok">LISTO</span> Admin: Equipo/invitaciones · Planes · Facturas · Marca · Nodos</li>
         <li><span class="tag ok">LISTO</span> i18n es/en · a11y · cuotas por plan</li>
         <li><span class="tag ok">LISTO</span> Hardening: CSRF + cifrado de secretos en reposo</li>

@@ -54,6 +54,7 @@ graph LR
     E["✉️ Emails"]
     D["🔗 Dominios"]
     V["🖥️ VPS"]
+    ST["🪣 Object Storage"]
   end
   subgraph ADM["⚙️ Administración — solo owner + reseller (protegido en servidor)"]
     T["👥 Equipo · invitar reseller/cliente"]
@@ -78,6 +79,7 @@ enlace del menú (`adminOnly = owner_admin || reseller_admin`).
 | Emails | `/panel/emails` | ✅ | ✅ | ✅ |
 | Dominios | `/panel/domains` | ✅ | ✅ | ✅ |
 | VPS | `/panel/vps` | ✅ | ✅ | ✅ |
+| Object Storage | `/panel/storage` | ✅ | ✅ | ✅ |
 | **Equipo / invitar reseller** | `/panel/team` | ✅ | ✅ | — |
 | **Planes** | `/panel/plans` | ✅ | ✅ | — |
 | **Facturas** | `/panel/invoices` | ✅ | ✅ | — |
@@ -106,6 +108,7 @@ abierta abajo.
 - **Emails** — Buzones · Reenviadores · Alias · Catch-all · Registros.
 - **Dominios** — Registro · DNS · Contactos · Transferencia.
 - **VPS** — Energía (start/stop/reboot) · Reinstalar SO · Acceso SSH (por claves) · Backups · Firewall.
+- **Object Storage** — Buckets (crear/listar/público-privado/borrar) · Conexión S3 (endpoint). Ver `docs/15`.
 
 ## Dónde se registra un reseller
 
