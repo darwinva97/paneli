@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paneli — Mapa de interfaz y roles</title>
+<style>
+  :root{
+    --blue:#2563eb; --blue2:#1d4ed8; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --bg:#f8fafc; --card:#fff;
+    --owner:#7c3aed; --reseller:#0891b2; --customer:#16a34a;
+    --ok:#16a34a; --okbg:#f0fdf4; --pend:#d97706; --pendbg:#fffbeb; --no:#cbd5e1;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
+  header.hero{background:linear-gradient(135deg,#1e293b,#0f172a);color:#fff;border-radius:18px;padding:30px 32px;margin-bottom:28px}
+  header.hero h1{margin:0 0 6px;font-size:26px;letter-spacing:-.02em}
+  header.hero p{margin:0;color:#cbd5e1}
+  .badges{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.1);color:#e2e8f0;border:1px solid rgba(255,255,255,.18)}
+  .badge.live{background:#16a34a;border-color:#16a34a;color:#fff}
+  h2.sec{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:38px 0 14px;font-weight:700}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+
+  /* Jerarquía de tenants */
+  .tree{display:flex;flex-direction:column;gap:0}
+  .node{position:relative;border-radius:13px;padding:16px 18px;color:#fff;margin-left:var(--ml,0)}
+  .node.owner{background:linear-gradient(135deg,#8b5cf6,#7c3aed)}
+  .node.reseller{background:linear-gradient(135deg,#22d3ee,#0891b2);--ml:40px}
+  .node.customer{background:linear-gradient(135deg,#4ade80,#16a34a);--ml:80px}
+  .node .role{font-weight:700;font-size:16px;display:flex;align-items:center;gap:9px}
+  .node .role code{background:rgba(0,0,0,.18);padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600}
+  .node .desc{color:rgba(255,255,255,.92);font-size:13.5px;margin-top:4px}
+  .connector{height:14px;border-left:2px dashed #cbd5e1;margin-left:calc(var(--ml,0) + 22px)}
+  .scopepill{display:inline-block;font-size:11px;font-weight:700;background:rgba(255,255,255,.22);padding:2px 8px;border-radius:6px;margin-top:7px}
+
+  /* Dos zonas */
+  .zones{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .zone h3{margin:0 0 4px;font-size:16px}
+  .zone .who{font-size:12.5px;font-weight:600;margin-bottom:12px}
+  .zone.ops{border-top:4px solid var(--blue)}
+  .zone.ops .who{color:var(--blue)}
+  .zone.adm{border-top:4px solid var(--owner)}
+  .zone.adm .who{color:var(--owner)}
+  .mod{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+  .mod:first-of-type{border-top:0}
+  .mod .ico{font-size:18px;width:24px;text-align:center;flex:none}
+  .mod .mt{font-weight:600}
+  .mod .ms{color:var(--muted);font-size:12.5px}
+
+  /* Matriz */
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
+  thead th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  th.r{text-align:center;width:104px}
+  td.r{text-align:center;font-weight:700}
+  .yes{color:var(--ok)} .non{color:var(--no)}
+  .modname{font-weight:600}
+  .modname small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+  tr.adminband td{background:#faf5ff}
+  .colhdr{display:inline-flex;flex-direction:column;align-items:center;gap:3px;line-height:1}
+  .dot{width:9px;height:9px;border-radius:50%}
+  .dot.o{background:var(--owner)} .dot.r{background:var(--reseller)} .dot.c{background:var(--customer)}
+
+  /* Configurables */
+  .cfg{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .cfg .col{border-top:4px solid #ccc}
+  .cfg .col.o{border-color:var(--owner)} .cfg .col.r{border-color:var(--reseller)} .cfg .col.c{border-color:var(--customer)}
+  .cfg h3{margin:0 0 2px;font-size:16px}
+  .cfg .sub{color:var(--muted);font-size:12.5px;margin-bottom:12px}
+  .cfg ul{margin:0;padding-left:18px} .cfg li{margin:5px 0;font-size:13.5px}
+
+  /* Estado */
+  .status{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .slist{list-style:none;margin:0;padding:0}
+  .slist li{display:flex;gap:9px;padding:7px 0;font-size:13.5px;border-top:1px solid var(--line)}
+  .slist li:first-child{border-top:0}
+  .tag{flex:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;height:fit-content}
+  .tag.ok{background:var(--okbg);color:var(--ok)} .tag.pend{background:var(--pendbg);color:var(--pend)}
+  .note{font-size:12.5px;color:var(--muted);margin-top:8px}
+  .arch{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+  .layer{background:#f1f5f9;border:1px solid var(--line);border-radius:9px;padding:7px 12px;font-weight:600}
+  .arrow{color:var(--muted)}
+  @media(max-width:760px){.zones,.cfg,.status{grid-template-columns:1fr}.node{--ml:0!important}.connector{margin-left:22px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>Paneli — Mapa de la interfaz y los roles</h1>
+    <p>Plataforma multi-tenant de hosting (tu propio Hostinger/cPanel). Quién ve qué, quién configura qué, y en qué estado está cada pieza.</p>
+    <div class="badges">
+      <span class="badge live">● Desplegado en vivo</span>
+      <span class="badge">Cloudflare Workers + Neon Postgres</span>
+      <span class="badge">3 roles · 1 árbol de tenants</span>
+      <span class="badge">paneli-control-plane.darwin-sva-97.workers.dev</span>
+    </div>
+  </header>
+
+  <!-- 1. JERARQUÍA -->
+  <h2 class="sec">1 · Jerarquía de tenants — un solo árbol, alcance por sub-árbol</h2>
+  <div class="card">
+    <div class="tree">
+      <div class="node owner">
+        <div class="role">👑 Owner <code>owner_admin</code></div>
+        <div class="desc">La raíz. Tú, dueño de la plataforma. Vende directo a clientes <em>y</em> crea resellers.</div>
+        <span class="scopepill">Alcance = TODO el árbol (todos los resellers y sus clientes)</span>
+      </div>
+      <div class="connector"></div>
+      <div class="node reseller">
+        <div class="role">🏷️ Reseller <code>reseller_admin</code></div>
+        <div class="desc">Sub-tenant hijo con marca blanca propia. Revende con <em>las mismas funciones</em> que el owner.</div>
+        <span class="scopepill">Alcance = SU sub-árbol (solo sus propios clientes)</span>
+      </div>
+      <div class="connector"></div>
+      <div class="node customer">
+        <div class="role">👤 Cliente final <code>customer</code></div>
+        <div class="desc">Usuario con rol limitado <em>dentro</em> del tenant que lo invita (no es un tenant propio). Solo opera; no revende ni toca infraestructura.</div>
+        <span class="scopepill">Alcance = el tenant donde lo invitaron (operación, sin admin)</span>
+      </div>
+    </div>
+    <p class="note"><b>Clave 1:</b> owner y reseller comparten exactamente la misma interfaz de administración. Lo único que cambia es el <b>alcance</b> (<code>subtree</code> del árbol de tenants) — el reseller ve un recorte del owner. El owner se distingue solo por ser la raíz.</p>
+    <p class="note"><b>Clave 2 — la frontera de aislamiento es el TENANT:</b> <code>inviteReseller</code> crea un <b>tenant hijo</b> propio (aislado, con su marca). <code>inviteCustomer</code> <b>no</b> crea tenant: añade a la persona como <b>miembro <code>customer</code> dentro de tu tenant</b>. Por eso, hoy, varios clientes de un mismo tenant comparten alcance. Para aislar cada cliente como compartimento estanco, cada uno debería ser su propio tenant hoja (o añadir <em>ownership</em> por usuario en los recursos) → ver <b>decisión abierta</b> al pie.</p>
+  </div>
+
+  <!-- 2. DOS ZONAS -->
+  <h2 class="sec">2 · La interfaz se divide en dos zonas</h2>
+  <div class="zones">
+    <div class="card zone ops">
+      <h3>🧩 Operación</h3>
+      <div class="who">Lo ven los TRES roles (owner · reseller · cliente)</div>
+      <div class="mod"><div class="ico">🏠</div><div><div class="mt">Inicio</div><div class="ms">Dashboard con conteos por módulo y accesos rápidos (cambia el saludo según rol).</div></div></div>
+      <div class="mod"><div class="ico">🌐</div><div><div class="mt">Sitios web</div><div class="ms">Sitios · Bases de datos · Archivos/FTP · DNS · SSL · Apps 1-click · Avanzado.</div></div></div>
+      <div class="mod"><div class="ico">✉️</div><div><div class="mt">Emails</div><div class="ms">Buzones · Reenviadores · Alias · Catch-all · Registros.</div></div></div>
+      <div class="mod"><div class="ico">🔗</div><div><div class="mt">Dominios</div><div class="ms">Registro · DNS · Contactos · Transferencia.</div></div></div>
+      <div class="mod"><div class="ico">🖥️</div><div><div class="mt">VPS</div><div class="ms">Energía · Reinstalar SO · Acceso SSH · Backups · Firewall.</div></div></div>
+    </div>
+    <div class="card zone adm">
+      <h3>⚙️ Administración</h3>
+      <div class="who">Solo admin = owner + reseller · protegido en el servidor (no solo oculto)</div>
+      <div class="mod"><div class="ico">👥</div><div><div class="mt">Equipo</div><div class="ms"><b>Aquí registras resellers</b> y clientes (por invitación de email).</div></div></div>
+      <div class="mod"><div class="ico">📦</div><div><div class="mt">Planes</div><div class="ms">Builder: precio + ciclo + entitlements por tipo. Contratar.</div></div></div>
+      <div class="mod"><div class="ico">🧾</div><div><div class="mt">Facturas</div><div class="ms">Listar y marcar pagada (gateway manual día-1).</div></div></div>
+      <div class="mod"><div class="ico">🎨</div><div><div class="mt">Marca (white-label)</div><div class="ms">Nombre, email de soporte, idioma. Sus clientes heredan la marca.</div></div></div>
+      <div class="mod"><div class="ico">🗄️</div><div><div class="mt">Infraestructura / Nodos</div><div class="ms">Registrar Nodo (agente), ping, atachar a recurso → activa el camino real.</div></div></div>
+    </div>
+  </div>
+
+  <!-- 3. MATRIZ -->
+  <h2 class="sec">3 · Matriz — quién ve qué</h2>
+  <div class="card" style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th>Módulo / sección</th>
+          <th class="r"><span class="colhdr"><span class="dot o"></span>Owner</span></th>
+          <th class="r"><span class="colhdr"><span class="dot r"></span>Reseller</span></th>
+          <th class="r"><span class="colhdr"><span class="dot c"></span>Cliente</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="modname">Inicio <small>/panel</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
+        <tr><td class="modname">Sitios web <small>/panel/sites</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
+        <tr><td class="modname">Emails <small>/panel/emails</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
+        <tr><td class="modname">Dominios <small>/panel/domains</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
+        <tr><td class="modname">VPS <small>/panel/vps</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r yes">✓</td></tr>
+        <tr class="adminband"><td class="modname">Equipo / invitar reseller <small>/panel/team</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
+        <tr class="adminband"><td class="modname">Planes <small>/panel/plans</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
+        <tr class="adminband"><td class="modname">Facturas <small>/panel/invoices</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
+        <tr class="adminband"><td class="modname">Marca / white-label <small>/panel/brand</small></td><td class="r yes">✓</td><td class="r yes">✓</td><td class="r non">—</td></tr>
+        <tr class="adminband"><td class="modname">Infraestructura / Nodos <small>/panel/infra</small></td><td class="r yes">✓</td><td class="r yes">✓*</td><td class="r non">—</td></tr>
+      </tbody>
+    </table>
+    <p class="note">✓ visible y operable dentro de su alcance · — redirige a /panel (bloqueado en servidor). <b>*Infra:</b> hoy el código habilita Nodos también al reseller (regla única <code>adminOnly</code>). Si quieres que la infraestructura física sea exclusiva del owner y el reseller solo revenda tu capacidad, es un ajuste de una línea — pendiente de tu decisión.</p>
+  </div>
+
+  <!-- 4. CONFIGURABLES -->
+  <h2 class="sec">4 · Qué configura cada rol</h2>
+  <div class="cfg">
+    <div class="card col o">
+      <h3>👑 Owner</h3>
+      <div class="sub">Control total · alcance = todo</div>
+      <ul>
+        <li>Crea <b>resellers</b> y clientes</li>
+        <li>Define <b>planes</b> y precios</li>
+        <li>Cobra <b>facturas</b></li>
+        <li>Su <b>marca</b> global (lo que ve quien no tiene reseller)</li>
+        <li>Registra <b>Nodos</b> reales y los atacha</li>
+        <li>Opera sus propios sitios/emails/dominios/VPS</li>
+      </ul>
+    </div>
+    <div class="card col r">
+      <h3>🏷️ Reseller</h3>
+      <div class="sub">Mismas funciones · alcance = su sub-árbol</div>
+      <ul>
+        <li>Crea <b>sus</b> clientes (y sub-resellers)</li>
+        <li>Sus propios <b>planes</b> y precios</li>
+        <li>Cobra a <b>sus</b> clientes</li>
+        <li>Su <b>marca blanca</b> (sus clientes la heredan)</li>
+        <li>Nodos* (según la política que elijas)</li>
+        <li>Opera sus propios recursos</li>
+      </ul>
+    </div>
+    <div class="card col c">
+      <h3>👤 Cliente final</h3>
+      <div class="sub">Solo consume · alcance = sus recursos</div>
+      <ul>
+        <li>Crea/gestiona <b>sitios</b> (DB, FTP, DNS, SSL, apps)</li>
+        <li>Configura <b>emails</b> (buzones, reenvíos, alias)</li>
+        <li>Gestiona sus <b>dominios</b> y DNS</li>
+        <li>Administra su <b>VPS</b> (energía, SO, SSH, backups, firewall)</li>
+        <li><b>No</b> ve equipo, planes, facturas, marca ni infra</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 5. ESTADO -->
+  <h2 class="sec">5 · Estado del proyecto</h2>
+  <div class="status">
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:15px">✅ Construido y desplegado</h3>
+      <ul class="slist">
+        <li><span class="tag ok">LISTO</span> Núcleo de dominio puro (planes, entitlements, scheduling, suscripciones, billing) con tests</li>
+        <li><span class="tag ok">LISTO</span> Multi-tenancy + scoping por árbol, verificado e2e</li>
+        <li><span class="tag ok">LISTO</span> Auth real (better-auth: email/contraseña, roles, admin)</li>
+        <li><span class="tag ok">LISTO</span> Panel server-rendered (login + dashboard por rol)</li>
+        <li><span class="tag ok">LISTO</span> Módulos cliente: Sitios · Emails · Dominios · VPS</li>
+        <li><span class="tag ok">LISTO</span> Admin: Equipo/invitaciones · Planes · Facturas · Marca · Nodos</li>
+        <li><span class="tag ok">LISTO</span> i18n es/en · a11y · cuotas por plan</li>
+        <li><span class="tag ok">LISTO</span> Hardening: CSRF + cifrado de secretos en reposo</li>
+        <li><span class="tag ok">LISTO</span> Acceso SSH por claves (ultra liviano, sin terminal-proxy)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:15px">⏭️ Pendiente — depende de ti o de externos</h3>
+      <ul class="slist">
+        <li><span class="tag pend">TÚ</span> MercadoPago: redirect + webhook con tus credenciales</li>
+        <li><span class="tag pend">TÚ</span> Alta sobre Nodos reales (endpoints del agente Go)</li>
+        <li><span class="tag pend">TÚ</span> OAuth + verificación de email (mailer)</li>
+        <li><span class="tag pend">TÚ</span> Logo y colores de marca</li>
+        <li><span class="tag pend">TÚ</span> Métricas reales (CPU/RAM/tráfico)</li>
+        <li><span class="tag pend">TÚ</span> Rate-limit</li>
+      </ul>
+      <p class="note">Todo lo que es <b>código</b> está hecho y en producción. Lo pendiente son <b>credenciales/servicios</b> que solo tú puedes aportar.</p>
+    </div>
+  </div>
+
+  <h2 class="sec">6 · Cómo está construido (capas)</h2>
+  <div class="card">
+    <div class="arch">
+      <span class="layer">Panel (HTML server-rendered)</span>
+      <span class="arrow">→</span>
+      <span class="layer">control-plane (Hono / Workers)</span>
+      <span class="arrow">→</span>
+      <span class="layer">Drivers: agent · db · demo</span>
+      <span class="arrow">→</span>
+      <span class="layer">core (dominio puro)</span>
+    </div>
+    <p class="note">Cada función se resuelve por <b>capability</b> con 3 implementaciones: <code>agent:*</code> (HTTP real contra el agente del Nodo), <code>db:*</code> (persistente en Postgres, fiable entre isolates) y <code>demo</code> (memoria, para tests). El worker elige <code>agent</code> vs <code>db</code> según si el recurso tiene un Nodo atachado. Por eso el panel ya funciona end-to-end y “enchufar” infraestructura real es atachar un Nodo, sin tocar el núcleo.</p>
+  </div>
+
+  <h2 class="sec">7 · Decisiones abiertas del producto (tu llamada)</h2>
+  <div class="card">
+    <div class="mod"><div class="ico">🧭</div><div><div class="mt">DP-INFRA — ¿el reseller administra Nodos?</div><div class="ms">Hoy <code>/panel/infra</code> está abierto a owner y reseller (regla única <code>adminOnly</code>). Alternativa: infraestructura física exclusiva del owner; el reseller solo revende capacidad. Cambio de ~1 línea (guard <code>ownerOnly</code> en <code>/panel/infra/*</code>).</div></div></div>
+    <div class="mod"><div class="ico">🔒</div><div><div class="mt">DP-AISLAMIENTO — ¿cada cliente, compartimento estanco?</div><div class="ms">Hoy <code>inviteCustomer</code> añade al cliente como miembro de tu tenant (comparten alcance). Si cada cliente final debe estar aislado de los demás, opciones: (a) cada cliente = su propio tenant hoja, o (b) <em>ownership</em> por usuario en los recursos + filtro de scoping. Define qué significa “cliente” para tu producto.</div></div></div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -2,8 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView, brandView,
+  vpsIndexView, vpsContextView, storageIndexView, storageContextView,
+  infraView, plansView, invoicesView, teamView, brandView,
 } from "./panel";
+import { defaultStorageInfo } from "@paneli/core";
 
 const VPS_INST = {
   hostname: "srv-1",
@@ -25,7 +27,7 @@ describe("panel — vistas", () => {
     expect(h).toContain("/api/auth/sign-in/email");
   });
 
-  const COUNTS = { sites: 2, emails: 1, domains: 3, vps: 0 };
+  const COUNTS = { sites: 2, emails: 1, domains: 3, vps: 0, storage: 0 };
 
   it("dashboard owner: resumen por módulo + vista global de administración", () => {
     const h = dashboardView({
@@ -295,6 +297,46 @@ describe("panel — módulo Dominios (vistas)", () => {
   });
 });
 
+describe("panel — módulo Object Storage (vistas)", () => {
+  it("storageIndexView lista espacios; estado vacío con botón de ejemplo", () => {
+    const full = storageIndexView({
+      brandName: "Paneli",
+      role: "customer",
+      tenantId: "t1",
+      accounts: [{ id: "s1", label: "storage-x", status: "active" }],
+    });
+    expect(full).toContain("Storage");
+    expect(full).toContain('href="/panel/storage/s1"');
+    const empty = storageIndexView({ brandName: "Paneli", role: "customer", tenantId: "t1", accounts: [] });
+    expect(empty).toContain('action="/panel/storage/sample"');
+  });
+
+  it("storageContextView (buckets) lista buckets, badge de acceso y form de crear", () => {
+    const h = storageContextView({
+      brandName: "Paneli",
+      account: { id: "s1", label: "storage-x", status: "active", externalRef: "storage-x" },
+      active: "buckets",
+      info: defaultStorageInfo("storage-x"),
+      buckets: [{ name: "mis-archivos", access: "public", region: "auto", sizeBytes: 2048, objects: 3, createdAt: "2026-01-01T00:00:00Z" }],
+    });
+    expect(h).toContain("Buckets (1)");
+    expect(h).toContain("mis-archivos");
+    expect(h).toContain("público");
+    expect(h).toContain('action="/panel/storage/s1/buckets"');
+  });
+
+  it("storageContextView (connect) muestra el endpoint S3 y ejemplo aws-cli", () => {
+    const h = storageContextView({
+      brandName: "Paneli",
+      account: { id: "s1", label: "storage-x", status: "active", externalRef: "storage-x" },
+      active: "connect",
+      info: defaultStorageInfo("storage-x"),
+    });
+    expect(h).toContain("s3.paneli.app");
+    expect(h).toContain("aws --endpoint-url");
+  });
+});
+
 describe("panel — módulo VPS (vistas)", () => {
   it("vpsIndexView lista instancias; estado vacío con botón de ejemplo", () => {
     const full = vpsIndexView({
@@ -406,7 +448,7 @@ describe("panel — i18n y accesibilidad", () => {
       brandName: "Paneli",
       role: "customer",
       tenantId: "x",
-      counts: { sites: 0, emails: 0, domains: 0, vps: 0 },
+      counts: { sites: 0, emails: 0, domains: 0, vps: 0, storage: 0 },
       scopeTenants: ["x"],
       subscriptions: [],
       locale: "en",
@@ -434,7 +476,7 @@ describe("panel — Infraestructura (vista)", () => {
       brandName: "Paneli",
       role: "owner_admin",
       tenantId: "t1",
-      counts: { sites: 0, emails: 0, domains: 0, vps: 0 },
+      counts: { sites: 0, emails: 0, domains: 0, vps: 0, storage: 0 },
       scopeTenants: ["t1"],
       subscriptions: [],
     });

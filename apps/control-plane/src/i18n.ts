@@ -13,6 +13,7 @@ const ES = {
   "nav.emails": "Emails",
   "nav.domains": "Dominios",
   "nav.vps": "VPS",
+  "nav.storage": "Storage",
   "action.logout": "Salir",
   "footer.tagline": "Tu plataforma de hosting",
   "login.title": "Entrar al panel",
@@ -62,6 +63,12 @@ const ES = {
   "vps.col": "Instancia",
   "vps.start": "Crea una instancia VPS de ejemplo para explorar la gestión (simulada, sin hypervisor real).",
   "vps.startBtn": "Crear VPS de ejemplo",
+  "storage.desc": "Espacios de object storage (S3) que puedes administrar. Entra a uno para gestionar sus buckets.",
+  "storage.all": "Tus espacios",
+  "storage.empty": "No tienes espacios de almacenamiento. Crea uno de ejemplo abajo.",
+  "storage.col": "Espacio",
+  "storage.start": "Crea un espacio de object storage de ejemplo para explorar los buckets (sin backend real todavía).",
+  "storage.startBtn": "Crear espacio de ejemplo",
 } as const;
 
 type Key = keyof typeof ES;
@@ -73,6 +80,7 @@ const EN: Record<Key, string> = {
   "nav.emails": "Emails",
   "nav.domains": "Domains",
   "nav.vps": "VPS",
+  "nav.storage": "Storage",
   "action.logout": "Sign out",
   "footer.tagline": "Your hosting platform",
   "login.title": "Sign in",
@@ -122,6 +130,12 @@ const EN: Record<Key, string> = {
   "vps.col": "Instance",
   "vps.start": "Create a sample VPS instance to explore management (simulated, no real hypervisor).",
   "vps.startBtn": "Create sample VPS",
+  "storage.desc": "Object storage (S3) spaces you can manage. Open one to manage its buckets.",
+  "storage.all": "Your spaces",
+  "storage.empty": "You have no storage spaces. Create a sample one below.",
+  "storage.col": "Space",
+  "storage.start": "Create a sample object storage space to explore buckets (no real backend yet).",
+  "storage.startBtn": "Create sample space",
 };
 
 const DICT: Record<Locale, Record<Key, string>> = { es: ES, en: EN };

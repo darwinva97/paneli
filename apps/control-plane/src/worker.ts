@@ -7,6 +7,7 @@ import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
   ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
   dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota,
+  dbObjectStorage, ensureSampleObjectStorage,
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
@@ -71,6 +72,9 @@ export default {
       // VPS: el aprovisionamiento real necesita un ComputeProvider → de momento db:vps.
       resolveVpsManager: () => dbVpsManagement(db),
       ensureSampleVps: (tenantId, userId) => ensureSampleVps(db, tenantId, userId),
+      // Object Storage: el backend real (R2/S3/MinIO) se atacha luego → de momento db.
+      resolveObjectStorageManager: () => dbObjectStorage(db),
+      ensureSampleObjectStorage: (tenantId, userId) => ensureSampleObjectStorage(db, tenantId, userId),
       // Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos.
       listNodes: (tenantIds) => listNodes(db, tenantIds),
       createNode: async (input) => createNode(db, { ...input, agentToken: await encryptSecret(input.agentToken, key) }),

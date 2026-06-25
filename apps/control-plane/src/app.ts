@@ -12,6 +12,7 @@ import {
   type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
   type DomainManager, type ContactProfile, type VpsManager, type VpsInstance,
   type VpsBackup, type FirewallRule, type SshKey, defaultVpsInstance,
+  type ObjectStorageManager, type Bucket, type StorageInfo, defaultStorageInfo,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import { resolveLocale, type Locale } from "./i18n";
@@ -19,7 +20,8 @@ import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView, brandView, layout,
+  vpsIndexView, vpsContextView, storageIndexView, storageContextView,
+  infraView, plansView, invoicesView, teamView, brandView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -83,6 +85,9 @@ export interface Repo {
   /** Recursos `vps` del alcance (módulo VPS). */
   listVpsResources?(tenantIds: string[]): Promise<WebAccount[]>;
   getVpsResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
+  /** Recursos `object-storage` del alcance (módulo Object Storage). */
+  listObjectStorageResources?(tenantIds: string[]): Promise<WebAccount[]>;
+  getObjectStorageResource?(resourceId: string, tenantIds: string[]): Promise<WebAccountCtx | null>;
 }
 
 export interface AppDeps {
@@ -115,6 +120,10 @@ export interface AppDeps {
   resolveVpsManager?: (account: WebAccountCtx) => VpsManager;
   /** Crea (idempotente) una instancia VPS de ejemplo bajo el tenant. */
   ensureSampleVps?: (tenantId: string, userId: string) => Promise<string>;
+  /** Elige el ObjectStorageManager de un espacio. */
+  resolveObjectStorageManager?: (account: WebAccountCtx) => ObjectStorageManager;
+  /** Crea (idempotente) un espacio de object storage de ejemplo bajo el tenant. */
+  ensureSampleObjectStorage?: (tenantId: string, userId: string) => Promise<string>;
   // ── Infraestructura (owner/reseller): Nodos con el agente ──
   listNodes?: (tenantIds: string[]) => Promise<InfraNode[]>;
   createNode?: (input: {
@@ -266,18 +275,19 @@ export function createApp(deps: AppDeps) {
         return 0;
       }
     };
-    const [sites, emails, domains, vps] = await Promise.all([
+    const [sites, emails, domains, vps, storage] = await Promise.all([
       countOf(deps.repo.listWebResources),
       countOf(deps.repo.listEmailResources),
       countOf(deps.repo.listDomainResources),
       countOf(deps.repo.listVpsResources),
+      countOf(deps.repo.listObjectStorageResources),
     ]);
     return c.html(
       dashboardView({
         brandName: brand(c),
         role: actor.role,
         tenantId: actor.tenantId,
-        counts: { sites, emails, domains, vps },
+        counts: { sites, emails, domains, vps, storage },
         scopeTenants: scope,
         subscriptions,
         locale: localeOf(c),
@@ -1054,6 +1064,114 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect(`/panel/vps/${account.id}?m=os`);
+  });
+
+  // ── Módulo "Object Storage" (panel de cliente; docs/15, D-013) ──────────────
+  const storageInScope = async (req: Request, id: string): Promise<WebAccountCtx | null> => {
+    const actor = await actorOf(req);
+    if (!actor || !deps.repo.getObjectStorageResource) return null;
+    const tree = await deps.getTree();
+    return deps.repo.getObjectStorageResource(id, tree.subtree(actor.tenantId));
+  };
+  const storageCtxOf = (account: WebAccountCtx) => account.agent ?? EMPTY_AGENT;
+  const storageOpsOf = (account: WebAccountCtx) => deps.resolveObjectStorageManager?.(account)?.storage;
+
+  app.get("/panel/storage", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!deps.repo.listObjectStorageResources) return c.notFound();
+    const tree = await deps.getTree();
+    let accounts: WebAccount[] = [];
+    try {
+      accounts = await deps.repo.listObjectStorageResources(tree.subtree(actor.tenantId));
+    } catch {
+      // DB vacía → sin espacios
+    }
+    return c.html(
+      storageIndexView({ brandName: brand(c), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+    );
+  });
+
+  app.post("/panel/storage/sample", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (deps.ensureSampleObjectStorage) {
+      try {
+        await deps.ensureSampleObjectStorage(actor.tenantId, actor.userId);
+      } catch {
+        // vuelve al índice sin crear
+      }
+    }
+    return c.redirect("/panel/storage");
+  });
+
+  app.get("/panel/storage/:id", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await storageInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const active = c.req.query("m") ?? "buckets";
+    const ops = storageOpsOf(account);
+    const ctx = storageCtxOf(account);
+    let info: StorageInfo = defaultStorageInfo(account.externalRef);
+    let buckets: Bucket[] = [];
+    try {
+      if (ops) {
+        info = await ops.info(ctx, account.externalRef);
+        if (active === "buckets") buckets = await ops.listBuckets(ctx, account.externalRef);
+      }
+    } catch {
+      // sin datos → endpoint por defecto
+    }
+    return c.html(storageContextView({ brandName: brand(c), account, active, info, buckets }));
+  });
+
+  app.post("/panel/storage/:id/buckets", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await storageInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = storageOpsOf(account);
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const access = String(f["access"] ?? "private") === "public" ? "public" : "private";
+    if (ops && name) {
+      try {
+        await ops.createBucket(storageCtxOf(account), account.externalRef, { name, access });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/storage/${account.id}?m=buckets`);
+  });
+
+  app.post("/panel/storage/:id/buckets/:name/access", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await storageInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = storageOpsOf(account);
+    const access = String((await c.req.parseBody())["access"] ?? "private") === "public" ? "public" : "private";
+    if (ops) {
+      try {
+        await ops.setBucketAccess(storageCtxOf(account), account.externalRef, c.req.param("name"), access);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/storage/${account.id}?m=buckets`);
+  });
+
+  app.post("/panel/storage/:id/buckets/:name/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await storageInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = storageOpsOf(account);
+    if (ops) {
+      try {
+        await ops.deleteBucket(storageCtxOf(account), account.externalRef, c.req.param("name"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/storage/${account.id}?m=buckets`);
   });
 
   // ── Infraestructura (owner/reseller): Nodos con el agente ───────────────────

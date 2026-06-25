@@ -600,6 +600,13 @@ export const listDomainResources = (db: Db, tenantIds: string[]) => listResource
 export const getDomainResource = (db: Db, resourceId: string, tenantIds: string[]) =>
   getResourceOfType(db, resourceId, tenantIds, "domain");
 
+export const listObjectStorageResources = (db: Db, tenantIds: string[]) =>
+  listResourcesOfType(db, tenantIds, "object-storage");
+export const getObjectStorageResource = (db: Db, resourceId: string, tenantIds: string[]) =>
+  getResourceOfType(db, resourceId, tenantIds, "object-storage");
+export const ensureSampleObjectStorage = (db: Db, tenantId: string, userId: string) =>
+  ensureSampleResource(db, tenantId, userId, "object-storage", "managed:r2", "storage", { buckets: 5, storageGb: 10 });
+
 /** Registra (simulado) un dominio en el portafolio del tenant. Los dominios son
  *  globalmente únicos (un registrante): si ya existe en otro tenant → `taken`. Si
  *  ya es tuyo, idempotente. externalRef = el nombre del dominio (clave única). */
@@ -702,5 +709,7 @@ export function subscriptionsRepo(db: Db) {
     getDomainResource: (resourceId: string, tenantIds: string[]) => getDomainResource(db, resourceId, tenantIds),
     listVpsResources: (tenantIds: string[]) => listVpsResources(db, tenantIds),
     getVpsResource: (resourceId: string, tenantIds: string[]) => getVpsResource(db, resourceId, tenantIds),
+    listObjectStorageResources: (tenantIds: string[]) => listObjectStorageResources(db, tenantIds),
+    getObjectStorageResource: (resourceId: string, tenantIds: string[]) => getObjectStorageResource(db, resourceId, tenantIds),
   };
 }

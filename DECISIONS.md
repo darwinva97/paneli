@@ -117,6 +117,34 @@ compartido** se construye por slices: Sitios → BD → Archivos → DNS → SSL
 **Consecuencia:** El core gana `management.ts` (puertos puros); `agent:web` gana
 implementación de `SiteOps`. No rompe el modelo existente: es aditivo.
 
+## D-013 — Object Storage operacional = `ObjectStorageManager` (buckets) + datos fuera del panel
+**Contexto:** D-008 fijó `object-storage` como Tipo; faltaba la superficie de
+operación en el panel (como sitios/emails/vps) que el usuario pidió ofrecer.
+**Decisión:** Añadir `ObjectStorageManager` con la capacidad `BucketOps`
+(info/listBuckets/createBucket/setBucketAccess/deleteBucket). El **panel solo
+gestiona METADATOS** del bucket (nombre, acceso público/privado, uso); el
+**dato (objetos) nunca pasa por el panel** — el cliente usa su propia herramienta
+S3 (aws-cli/SDK/rclone) contra el `endpoint`. Drivers: `db:object-storage`
+(metadatos en `resource_items` kind `bucket`, día 1) y `managed:r2`/`managed:s3`/
+`agent:minio` (reales, cuando se atache backend). Bases MySQL/Postgres como Tipo
+quedan **pospuestas** por pedido explícito (el Tipo ya existe en el catálogo).
+**Consecuencia:** Ultra liviano para la infra (no proxiamos bytes). Aditivo: no
+toca el core existente. Próximos slices: access keys S3 (cifradas con `crypto.ts`)
+y uso real reportado por el driver.
+
+## D-014 — White-label v2: dominio propio del reseller + diseño (logo/color)
+**Contexto:** El reseller debe poder servir su panel en su **propio dominio/
+subdominio** y **personalizar el diseño**, no solo el nombre.
+**Decisión:** Extender `brands` con `domain` (hostname vanity), `logoUrl` y
+`primaryColor`. La **marca se resuelve por `Host`** de la petición (no solo por el
+tenant del actor) → el login y todo el panel salen branded incluso antes de
+identificarse. `layout()` aplica logo + color como variables CSS. El **enganche del
+hostname al Worker** (ruta/Custom Hostname de Cloudflare for SaaS + DNS) es paso de
+infra del owner; el app-layer (resolución por Host + diseño) se implementa y verifica
+enviando el header `Host`.
+**Consecuencia:** Aislamiento visual completo por reseller. La verificación de
+dominio y el certificado los gestiona Cloudflare for SaaS (fuera del código).
+
 ---
 
 ### Decisiones pendientes (por resolver)

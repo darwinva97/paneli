@@ -10,6 +10,8 @@ Paneli: plataforma **multi-tenant** de hosting y automatización de infraestruct
 ("tu propio Hostinger/cPanel"). Owner vende directo + resellers con marca blanca.
 Evolución del control plane de Bezenti (el agente Go se reusa). Diseño completo en
 `docs/` (empieza por `docs/01-domain-model.md`); decisiones en `DECISIONS.md`.
+**Mapa de la interfaz y los roles** (qué ve/configura owner/reseller/cliente):
+`docs/14-interfaz-y-roles.md` + gráfico visual `docs/interfaz-roles.html`.
 
 ## Metodología de trabajo (OBLIGATORIA, en este orden)
 

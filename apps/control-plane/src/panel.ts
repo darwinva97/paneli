@@ -6,9 +6,11 @@
 
 import {
   WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES, DOMAIN_SUBMODULES, VPS_SUBMODULES, VPS_TEMPLATES,
+  STORAGE_SUBMODULES, formatBytes,
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
   type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
   type VpsInstance, type VpsBackup, type FirewallRule, type SshKey,
+  type Bucket, type StorageInfo,
 } from "@paneli/core";
 import { t, type Locale } from "./i18n";
 
@@ -27,7 +29,7 @@ export interface DashboardData {
   brandName: string;
   role: string;
   tenantId: string;
-  counts: { sites: number; emails: number; domains: number; vps: number };
+  counts: { sites: number; emails: number; domains: number; vps: number; storage: number };
   scopeTenants: string[];
   subscriptions: { id: string; tenantId: string }[];
   locale?: Locale;
@@ -132,6 +134,7 @@ ${modCard(t(lc, "nav.sites"), d.counts.sites, "/panel/sites")}
 ${modCard(t(lc, "nav.emails"), d.counts.emails, "/panel/emails")}
 ${modCard(t(lc, "nav.domains"), d.counts.domains, "/panel/domains")}
 ${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
+${modCard(t(lc, "nav.storage"), d.counts.storage, "/panel/storage")}
 </div>`;
 
   const quick = `<div class="card"><h2>${t(lc, "home.quick")}</h2>
@@ -188,6 +191,7 @@ function topnav(active: string, locale: Locale = "es", admin = false): string {
     ["emails", "nav.emails", "/panel/emails"],
     ["domains", "nav.domains", "/panel/domains"],
     ["vps", "nav.vps", "/panel/vps"],
+    ["storage", "nav.storage", "/panel/storage"],
   ];
   let html = items.map(([k, nk, h]) => link(k, t(locale, nk), h)).join("");
   if (admin) {
@@ -861,6 +865,107 @@ function vpsFirewallPanel(account: WebAccountView, rules: FirewallRule[]): strin
 <label for="fw-action">Acción</label><select id="fw-action" name="action"><option value="allow">permitir</option><option value="deny">denegar</option></select>
 <label for="fw-src">Origen (CIDR o any)</label><input id="fw-src" name="source" type="text" value="any" style="width:200px">
 <div style="margin-top:12px"><button>Añadir regla</button></div></form></div>`;
+}
+
+// ── Módulo "Object Storage" (panel de cliente; docs/15, D-013) ────────────────
+
+export function storageIndexView(d: {
+  brandName: string;
+  role: string;
+  tenantId: string;
+  accounts: WebAccountView[];
+  locale?: Locale;
+}): string {
+  const lc = d.locale ?? "es";
+  const rows = d.accounts.length
+    ? d.accounts
+        .map(
+          (a) =>
+            `<tr><td><a href="/panel/storage/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="2" class="muted">${t(lc, "storage.empty")}</td></tr>`;
+  const starter =
+    d.accounts.length === 0
+      ? `<div class="card"><h2>${t(lc, "start.title")}</h2>
+<p class="muted">${t(lc, "storage.start")}</p>
+<form method="post" action="/panel/storage/sample"><button>${t(lc, "storage.startBtn")}</button></form></div>`
+      : "";
+  const body = `${topnav("storage", lc, isAdminRole(d.role))}
+<h1>${t(lc, "nav.storage")}</h1>
+<p class="muted">${t(lc, "storage.desc")}</p>
+<div class="card"><h2>${t(lc, "storage.all")} (${d.accounts.length})</h2>
+<table><thead><tr><th>${t(lc, "storage.col")}</th><th>${t(lc, "col.status")}</th></tr></thead><tbody>${rows}</tbody></table></div>
+${starter}`;
+  return layout(t(lc, "nav.storage"), d.brandName, body, lc);
+}
+
+/** Nivel 3: espacio seleccionado — sidebar contextual + submódulo. */
+export function storageContextView(d: {
+  brandName: string;
+  account: WebAccountView;
+  active: string;
+  info: StorageInfo;
+  buckets?: Bucket[];
+}): string {
+  const side = STORAGE_SUBMODULES.map((s) => {
+    if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
+    return `<a class="sm" href="/panel/storage/${d.account.id}?m=${s.key}">${s.label}</a>`;
+  }).join("");
+  const content =
+    d.active === "connect" ? connectPanel(d.info) : bucketsPanel(d.account, d.buckets ?? [], d.info);
+  const body = `${topnav("storage")}
+<p class="crumb"><a href="/panel/storage">Object Storage</a> › <b>${esc(d.account.label)}</b></p>
+<div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
+  return layout(esc(d.account.label), d.brandName, body);
+}
+
+function accessBadge(access: string): string {
+  return access === "public"
+    ? '<span class="pill" style="background:#fffbeb;color:#b45309;border-color:#fde68a">● público</span>'
+    : '<span class="pill" style="background:#eff6ff;color:#2563eb;border-color:#bfdbfe">○ privado</span>';
+}
+
+function bucketsPanel(account: WebAccountView, buckets: Bucket[], info: StorageInfo): string {
+  const rows = buckets.length
+    ? buckets
+        .map((b) => {
+          const toggle = b.access === "public" ? "private" : "public";
+          const toggleLabel = b.access === "public" ? "Hacer privado" : "Hacer público";
+          return (
+            `<tr><td><code>${esc(b.name)}</code></td><td>${accessBadge(b.access)}</td>` +
+            `<td class="muted">${b.objects}</td><td class="muted">${esc(formatBytes(b.sizeBytes))}</td>` +
+            `<td style="text-align:right">` +
+            `<form method="post" action="/panel/storage/${account.id}/buckets/${encodeURIComponent(b.name)}/access" style="display:inline">` +
+            `<input type="hidden" name="access" value="${toggle}"><button>${toggleLabel}</button></form> ` +
+            `<form method="post" action="/panel/storage/${account.id}/buckets/${encodeURIComponent(b.name)}/delete" style="display:inline" onsubmit="return confirm('¿Borrar el bucket ${esc(b.name)}? Se perderían sus objetos.')"><button class="danger">Borrar</button></form>` +
+            `</td></tr>`
+          );
+        })
+        .join("")
+    : `<tr><td colspan="5" class="muted">Sin buckets. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Buckets (${buckets.length})</h2>
+<table><thead><tr><th>Nombre</th><th>Acceso</th><th>Objetos</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+<p class="muted" style="margin-top:10px">Endpoint S3: <code>${esc(info.endpoint)}</code> · región <code>${esc(info.region)}</code></p></div>
+<div class="card"><h2>Crear bucket</h2>
+<p class="muted">Sube y baja objetos con tu propia herramienta S3 (aws-cli, SDK, rclone) — el panel solo gestiona los buckets (ultra liviano).</p>
+<form method="post" action="/panel/storage/${account.id}/buckets">
+<label for="bk-name">Nombre</label><input id="bk-name" name="name" type="text" placeholder="mis-archivos" pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]" title="minúsculas, números y guiones (3-63)" style="width:320px" required>
+<label for="bk-access">Acceso</label><select id="bk-access" name="access"><option value="private">privado</option><option value="public">público</option></select>
+<div style="margin-top:12px"><button>Crear bucket</button></div></form></div>`;
+}
+
+function connectPanel(info: StorageInfo): string {
+  return `<div class="card"><h2>Conexión S3</h2>
+<p class="muted">Tu espacio es compatible con S3. Conéctate con cualquier cliente/SDK.</p>
+<table>
+<tr><td class="muted">Endpoint</td><td><code>${esc(info.endpoint)}</code></td></tr>
+<tr><td class="muted">Región</td><td><code>${esc(info.region)}</code></td></tr>
+<tr><td class="muted">Proveedor</td><td>${esc(info.provider)}</td></tr>
+</table></div>
+<div class="card"><h2>Ejemplo (aws-cli)</h2>
+<p><code>aws --endpoint-url ${esc(info.endpoint)} s3 ls</code></p>
+<p class="muted">Las <b>claves de acceso</b> S3 (access key / secret) son el siguiente slice: se generarán aquí y se guardarán cifradas.</p></div>`;
 }
 
 // ── Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos ──
