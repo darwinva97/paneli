@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { TenantTree, type VpsManager, type VpsInstance, defaultVpsInstance } from "@paneli/core";
+import {
+  TenantTree, type VpsManager, type VpsInstance, type VpsBackup, type FirewallRule, defaultVpsInstance,
+} from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
 const tree = new TenantTree([{ id: "owner", parentId: null }]);
@@ -8,6 +10,8 @@ const account: WebAccountCtx = { id: "v1", label: "vps-x", status: "active", ext
 /** App de prueba: actor owner, una instancia `v1`, VpsManager sobre estado local. */
 function makeApp() {
   let inst: VpsInstance = defaultVpsInstance("vps-x");
+  const backups: VpsBackup[] = [];
+  const fw: FirewallRule[] = [];
   const mgr: VpsManager = {
     id: "db:vps",
     serviceType: "vps",
@@ -22,6 +26,26 @@ function makeApp() {
       async reinstall(_c, _r, os) {
         inst = { ...inst, os, power: "running" };
         return inst;
+      },
+      async listBackups() {
+        return backups;
+      },
+      async createBackup(_c, _r, note) {
+        const b: VpsBackup = { id: `b${backups.length + 1}`, createdAt: "2026-01-01T00:00:00Z", note };
+        backups.push(b);
+        return b;
+      },
+      async listFirewall() {
+        return fw;
+      },
+      async addFirewallRule(_c, _r, i) {
+        const r: FirewallRule = { id: `f${fw.length + 1}`, port: i.port, action: i.action, source: i.source ?? "any" };
+        fw.push(r);
+        return r;
+      },
+      async deleteFirewallRule(_c, _r, id) {
+        const idx = fw.findIndex((x) => x.id === id);
+        if (idx >= 0) fw.splice(idx, 1);
       },
     },
   };
@@ -76,5 +100,22 @@ describe("control-plane / módulo VPS (rutas)", () => {
 
   it("instancia fuera de alcance → 404", async () => {
     expect((await makeApp().request("/panel/vps/nope")).status).toBe(404);
+  });
+
+  it("crear backup y verlo (?m=backups)", async () => {
+    const app = makeApp();
+    const r = await app.request("/panel/vps/v1/backups", form("note=antes-de-actualizar"));
+    expect(r.status).toBe(302);
+    const html = await (await app.request("/panel/vps/v1?m=backups")).text();
+    expect(html).toContain("Backups (1)");
+    expect(html).toContain("antes-de-actualizar");
+  });
+
+  it("añadir regla de firewall y verla (?m=firewall)", async () => {
+    const app = makeApp();
+    await app.request("/panel/vps/v1/firewall", form("port=443&action=allow&source=any"));
+    const html = await (await app.request("/panel/vps/v1?m=firewall")).text();
+    expect(html).toContain("Reglas de firewall (1)");
+    expect(html).toContain("443");
   });
 });

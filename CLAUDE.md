@@ -157,7 +157,7 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   unicidad global). `/panel/domains` (portafolio+registro) + nav Inicio/Sitios/Emails/Dominios.
 - 🚧 **Módulo VPS (panel de cliente)** — `docs/11`. Recurso Tipo `vps`; `VpsManager`
   (`core/vps.ts`): instancia con **energía (start/stop/reboot) + reinstalación de OS**
-  (`VPS_TEMPLATES`) + acceso SSH ✅ (Backups/Firewall ⏭️). Driver `db:vps` (estado en
+  (`VPS_TEMPLATES`) + acceso SSH + **Backups** + **Firewall** ✅. Driver `db:vps` (estado en
   `resource_items` kind `vps`, `onConflictDoUpdate`). `/panel/vps` + nav
   Inicio/Sitios/Emails/Dominios/VPS. **4 módulos raíz del panel completos.**
 - ✅ **Inicio** (dashboard con conteos por módulo + accesos rápidos) · **UX/i18n

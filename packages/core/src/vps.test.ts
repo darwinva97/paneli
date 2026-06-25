@@ -2,12 +2,9 @@ import { describe, it, expect } from "vitest";
 import { VPS_SUBMODULES, VPS_TEMPLATES, defaultVpsInstance } from "./vps";
 
 describe("vps — submódulos, plantillas e instancia por defecto", () => {
-  it("VPS_SUBMODULES: Resumen/OS/Acceso listos; Backups/Firewall pendientes", () => {
+  it("VPS_SUBMODULES: todos los submódulos listos (Resumen/OS/Acceso/Backups/Firewall)", () => {
     const ready = (k: string) => VPS_SUBMODULES.find((s) => s.key === k)?.ready;
-    expect(ready("overview")).toBe(true);
-    expect(ready("os")).toBe(true);
-    expect(ready("access")).toBe(true);
-    expect(ready("backups")).toBe(false);
+    for (const k of ["overview", "os", "access", "backups", "firewall"]) expect(ready(k)).toBe(true);
   });
 
   it("VPS_TEMPLATES incluye Ubuntu y Docker", () => {

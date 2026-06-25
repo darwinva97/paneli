@@ -19,11 +19,35 @@ export interface VpsInstance {
 
 export type VpsAction = "start" | "stop" | "reboot";
 
-/** Capacidad: gestión de la instancia (detalle, energía, reinstalación de OS). */
+export interface VpsBackup {
+  id: string;
+  createdAt: string;
+  note: string;
+}
+
+export interface FirewallRule {
+  id: string;
+  port: string;
+  action: string; // allow | deny
+  source: string; // CIDR o "any"
+}
+
+export interface NewFirewallRule {
+  port: string;
+  action: string;
+  source?: string;
+}
+
+/** Capacidad: gestión de la instancia (detalle, energía, OS, backups, firewall). */
 export interface VpsOps {
   get(ctx: AgentContext, accountRef: string): Promise<VpsInstance>;
   setPower(ctx: AgentContext, accountRef: string, action: VpsAction): Promise<VpsInstance>;
   reinstall(ctx: AgentContext, accountRef: string, os: string): Promise<VpsInstance>;
+  listBackups(ctx: AgentContext, accountRef: string): Promise<VpsBackup[]>;
+  createBackup(ctx: AgentContext, accountRef: string, note: string): Promise<VpsBackup>;
+  listFirewall(ctx: AgentContext, accountRef: string): Promise<FirewallRule[]>;
+  addFirewallRule(ctx: AgentContext, accountRef: string, input: NewFirewallRule): Promise<FirewallRule>;
+  deleteFirewallRule(ctx: AgentContext, accountRef: string, id: string): Promise<void>;
 }
 
 export interface VpsManager {
@@ -52,8 +76,8 @@ export const VPS_SUBMODULES: VpsSubmodule[] = [
   { key: "overview", label: "Resumen", ready: true },
   { key: "os", label: "OS y plantillas", ready: true },
   { key: "access", label: "Acceso", ready: true },
-  { key: "backups", label: "Backups", ready: false },
-  { key: "firewall", label: "Firewall", ready: false },
+  { key: "backups", label: "Backups", ready: true },
+  { key: "firewall", label: "Firewall", ready: true },
 ];
 
 /** Instancia por defecto (determinista a partir del ref) para una VPS aún sin

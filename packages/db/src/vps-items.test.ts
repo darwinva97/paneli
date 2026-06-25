@@ -39,4 +39,19 @@ describe.skipIf(!url)("dbVpsManagement (resource_items, integración Postgres)",
     expect(re.power).toBe("running");
     expect((await mgr.vps!.get(ctx, REF)).os).toBe("debian-12");
   });
+
+  it("backups: crear y listar (persistente)", async () => {
+    await mgr.vps!.createBackup(ctx, REF, "antes de actualizar");
+    const bs = await mgr.vps!.listBackups(ctx, REF);
+    expect(bs).toHaveLength(1);
+    expect(bs[0]!.note).toBe("antes de actualizar");
+  });
+
+  it("firewall: añadir, listar y borrar reglas", async () => {
+    const r = await mgr.vps!.addFirewallRule(ctx, REF, { port: "22", action: "allow" });
+    expect((await mgr.vps!.listFirewall(ctx, REF)).map((x) => x.port)).toEqual(["22"]);
+    expect((await mgr.vps!.listFirewall(ctx, REF))[0]!.source).toBe("any"); // default
+    await mgr.vps!.deleteFirewallRule(ctx, REF, r.id);
+    expect(await mgr.vps!.listFirewall(ctx, REF)).toEqual([]);
+  });
 });

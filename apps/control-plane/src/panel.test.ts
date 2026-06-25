@@ -321,6 +321,31 @@ describe("panel — módulo VPS (vistas)", () => {
     expect(h).toContain('action="/panel/vps/v1/reinstall"');
     expect(h).toContain("Ubuntu 22.04");
   });
+
+  it("vpsContextView (backups) lista backups y el formulario de crear", () => {
+    const h = vpsContextView({
+      brandName: "Paneli",
+      account: { id: "v1", label: "vps-x", status: "active", externalRef: "vps-x" },
+      active: "backups",
+      instance: VPS_INST,
+      backups: [{ id: "b1", createdAt: "2026-01-01T00:00:00Z", note: "mi-backup" }],
+    });
+    expect(h).toContain("Backups (1)");
+    expect(h).toContain("mi-backup");
+    expect(h).toContain('action="/panel/vps/v1/backups"');
+  });
+
+  it("vpsContextView (firewall) lista reglas y el formulario de añadir", () => {
+    const h = vpsContextView({
+      brandName: "Paneli",
+      account: { id: "v1", label: "vps-x", status: "active", externalRef: "vps-x" },
+      active: "firewall",
+      instance: VPS_INST,
+      firewall: [{ id: "f1", port: "22", action: "allow", source: "any" }],
+    });
+    expect(h).toContain("Reglas de firewall (1)");
+    expect(h).toContain('action="/panel/vps/v1/firewall"');
+  });
 });
 
 describe("panel — i18n y accesibilidad", () => {

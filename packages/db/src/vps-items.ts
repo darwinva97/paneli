@@ -4,7 +4,7 @@
  * aprovisionamiento real requiere un ComputeProvider. docs/11.
  */
 import { and, eq } from "drizzle-orm";
-import type { VpsManager, VpsOps, VpsInstance } from "@paneli/core";
+import type { VpsManager, VpsOps, VpsInstance, VpsBackup, FirewallRule } from "@paneli/core";
 import { defaultVpsInstance } from "@paneli/core";
 import type { Db } from "./client";
 import { resourceItems } from "./schema";
@@ -41,6 +41,45 @@ function vpsOps(db: Db): VpsOps {
       const next: VpsInstance = { ...(await read(ref)), os, power: "running" };
       await write(ref, next);
       return next;
+    },
+    async listBackups(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "vps-backup")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as { note?: string };
+        const createdAt = r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt ?? "");
+        return { id: r.name, createdAt, note: d.note ?? "" } satisfies VpsBackup;
+      });
+    },
+    async createBackup(_ctx, ref, note) {
+      const id = crypto.randomUUID();
+      await db.insert(resourceItems).values({ resourceRef: ref, kind: "vps-backup", name: id, data: { note } });
+      return { id, createdAt: new Date().toISOString(), note };
+    },
+    async listFirewall(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "vps-fw")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as Partial<FirewallRule>;
+        return { id: r.name, port: d.port ?? "", action: d.action ?? "allow", source: d.source ?? "any" } satisfies FirewallRule;
+      });
+    },
+    async addFirewallRule(_ctx, ref, input) {
+      const id = crypto.randomUUID();
+      const rule: FirewallRule = { id, port: input.port, action: input.action, source: input.source ?? "any" };
+      await db
+        .insert(resourceItems)
+        .values({ resourceRef: ref, kind: "vps-fw", name: id, data: { port: rule.port, action: rule.action, source: rule.source } });
+      return rule;
+    },
+    async deleteFirewallRule(_ctx, ref, id) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "vps-fw"), eq(resourceItems.name, id)));
     },
   };
 }

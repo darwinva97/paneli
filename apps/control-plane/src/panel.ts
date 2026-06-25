@@ -7,7 +7,8 @@
 import {
   WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES, DOMAIN_SUBMODULES, VPS_SUBMODULES, VPS_TEMPLATES,
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
-  type Mailbox, type Forwarder, type EmailAlias, type ContactProfile, type VpsInstance,
+  type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
+  type VpsInstance, type VpsBackup, type FirewallRule,
 } from "@paneli/core";
 import { t, type Locale } from "./i18n";
 
@@ -663,6 +664,8 @@ export function vpsContextView(d: {
   account: WebAccountView;
   active: string;
   instance: VpsInstance;
+  backups?: VpsBackup[];
+  firewall?: FirewallRule[];
 }): string {
   const side = VPS_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -674,7 +677,11 @@ export function vpsContextView(d: {
       ? vpsOsPanel(d.account, d.instance)
       : d.active === "access"
         ? vpsAccessPanel(d.instance)
-        : vpsOverview(d.account, d.instance);
+        : d.active === "backups"
+          ? vpsBackupsPanel(d.account, d.backups ?? [])
+          : d.active === "firewall"
+            ? vpsFirewallPanel(d.account, d.firewall ?? [])
+            : vpsOverview(d.account, d.instance);
   const body = `${topnav("vps")}
 <p class="crumb"><a href="/panel/vps">VPS</a> › <b>${esc(d.account.label)}</b></p>
 <div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
@@ -724,6 +731,40 @@ function vpsAccessPanel(inst: VpsInstance): string {
 <p class="muted">Conéctate a la instancia por SSH:</p>
 <p><code>ssh root@${esc(inst.ip)}</code></p>
 <p class="muted">El terminal en navegador y las claves SSH llegan en un próximo slice.</p></div>`;
+}
+
+function vpsBackupsPanel(account: WebAccountView, backups: VpsBackup[]): string {
+  const rows = backups.length
+    ? backups
+        .map((b) => `<tr><td class="muted">${esc(b.createdAt.slice(0, 19).replace("T", " "))}</td><td>${esc(b.note || "—")}</td></tr>`)
+        .join("")
+    : `<tr><td colspan="2" class="muted">Sin backups. Crea el primero abajo.</td></tr>`;
+  return `<div class="card"><h2>Backups (${backups.length})</h2>
+<table><thead><tr><th>Fecha</th><th>Nota</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear backup</h2>
+<form method="post" action="/panel/vps/${account.id}/backups">
+<label for="bk-note">Nota (opcional)</label><input id="bk-note" name="note" type="text" placeholder="antes de actualizar" style="width:320px">
+<div style="margin-top:12px"><button>Crear backup</button></div></form></div>`;
+}
+
+function vpsFirewallPanel(account: WebAccountView, rules: FirewallRule[]): string {
+  const rows = rules.length
+    ? rules
+        .map(
+          (r) =>
+            `<tr><td><code>${esc(r.port)}</code></td><td>${esc(r.action)}</td><td class="muted">${esc(r.source)}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/vps/${account.id}/firewall/${encodeURIComponent(r.id)}/delete" style="display:inline"><button class="danger">Borrar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin reglas. Añade la primera abajo.</td></tr>`;
+  return `<div class="card"><h2>Reglas de firewall (${rules.length})</h2>
+<table><thead><tr><th>Puerto</th><th>Acción</th><th>Origen</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Añadir regla</h2>
+<form method="post" action="/panel/vps/${account.id}/firewall">
+<label for="fw-port">Puerto</label><input id="fw-port" name="port" type="text" placeholder="22, 80, 443" style="width:160px" required>
+<label for="fw-action">Acción</label><select id="fw-action" name="action"><option value="allow">permitir</option><option value="deny">denegar</option></select>
+<label for="fw-src">Origen (CIDR o any)</label><input id="fw-src" name="source" type="text" value="any" style="width:200px">
+<div style="margin-top:12px"><button>Añadir regla</button></div></form></div>`;
 }
 
 // ── Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos ──

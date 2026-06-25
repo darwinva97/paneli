@@ -10,7 +10,8 @@ import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
   type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
   type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
-  type DomainManager, type ContactProfile, type VpsManager, type VpsInstance, defaultVpsInstance,
+  type DomainManager, type ContactProfile, type VpsManager, type VpsInstance,
+  type VpsBackup, type FirewallRule, defaultVpsInstance,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import { resolveLocale, type Locale } from "./i18n";
@@ -904,13 +905,70 @@ export function createApp(deps: AppDeps) {
     if (!account) return c.notFound();
     const active = c.req.query("m") ?? "overview";
     const mgr = deps.resolveVpsManager?.(account);
+    const ctx = vpsCtxOf(account);
     let instance: VpsInstance = defaultVpsInstance(account.externalRef);
+    let backups: VpsBackup[] = [];
+    let firewall: FirewallRule[] = [];
     try {
-      if (mgr?.vps) instance = await mgr.vps.get(vpsCtxOf(account), account.externalRef);
+      if (mgr?.vps) {
+        instance = await mgr.vps.get(ctx, account.externalRef);
+        if (active === "backups") backups = await mgr.vps.listBackups(ctx, account.externalRef);
+        if (active === "firewall") firewall = await mgr.vps.listFirewall(ctx, account.externalRef);
+      }
     } catch {
       // sin datos → instancia por defecto
     }
-    return c.html(vpsContextView({ brandName: brand(c), account, active, instance }));
+    return c.html(vpsContextView({ brandName: brand(c), account, active, instance, backups, firewall }));
+  });
+
+  app.post("/panel/vps/:id/backups", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    const note = String((await c.req.parseBody())["note"] ?? "").trim();
+    if (ops) {
+      try {
+        await ops.createBackup(vpsCtxOf(account), account.externalRef, note);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}?m=backups`);
+  });
+
+  app.post("/panel/vps/:id/firewall", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    const f = await c.req.parseBody();
+    const port = String(f["port"] ?? "").trim();
+    const action = String(f["action"] ?? "allow").trim();
+    const source = String(f["source"] ?? "").trim();
+    if (ops && port) {
+      try {
+        await ops.addFirewallRule(vpsCtxOf(account), account.externalRef, { port, action, ...(source ? { source } : {}) });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}?m=firewall`);
+  });
+
+  app.post("/panel/vps/:id/firewall/:ruleId/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    if (ops) {
+      try {
+        await ops.deleteFirewallRule(vpsCtxOf(account), account.externalRef, c.req.param("ruleId"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}?m=firewall`);
   });
 
   app.post("/panel/vps/:id/power", async (c) => {
