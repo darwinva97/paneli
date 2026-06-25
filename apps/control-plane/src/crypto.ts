@@ -7,11 +7,14 @@ const PREFIX = "enc:v1:";
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
+function toBuf(u: Uint8Array): ArrayBuffer {
+  return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;
+}
 function b64(buf: ArrayBuffer): string {
   return btoa(String.fromCharCode(...new Uint8Array(buf)));
 }
-function unb64(s: string): Uint8Array {
-  return Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+function unb64(s: string): ArrayBuffer {
+  return toBuf(Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0)));
 }
 async function importKey(keyB64: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", unb64(keyB64), "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -22,8 +25,8 @@ export async function encryptSecret(plaintext: string, keyB64?: string): Promise
   if (!keyB64 || !plaintext) return plaintext;
   const key = await importKey(keyB64);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(plaintext));
-  return `${PREFIX}${b64(iv.buffer)}:${b64(ct)}`;
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, toBuf(enc.encode(plaintext)));
+  return `${PREFIX}${b64(toBuf(iv))}:${b64(ct)}`;
 }
 
 /** Descifra un valor cifrado por `encryptSecret`. Si no está cifrado, lo devuelve
