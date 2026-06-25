@@ -181,5 +181,5 @@ export const WEB_SUBMODULES: WebSubmodule[] = [
   { key: "files", label: "Archivos", cap: "files", ready: true },
   { key: "dns", label: "DNS", cap: "dns", ready: true },
   { key: "ssl", label: "SSL", cap: "ssl", ready: true },
-  { key: "advanced", label: "Avanzado", ready: false },
+  { key: "advanced", label: "Avanzado", ready: true },
 ];

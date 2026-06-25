@@ -183,10 +183,13 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
 - ✅ **Hardening**: **CSRF** (middleware de Origin en POST `/panel/*`) + **cifrado de
   secretos en reposo** (`crypto.ts` AES-GCM; el token de agente se cifra al crear el
   Nodo y se descifra al usarlo; clave `SECRETS_KEY` env/secret, no-op sin ella).
-- ⏭️ MercadoPago (redirect + **webhook**) cuando haya credenciales; OAuth +
-  verificación de email; logo/colores de marca; submódulos "pronto" (Sitios
-  Rendimiento/Avanzado, Emails Catch-all/Registros, Dominios Transferencia); métricas;
-  rate-limit; alta sobre Nodos reales con `subscribeAndProvision`.
+- ✅ **Todos los submódulos visibles** (ningún "pronto"): los últimos (Sitios→Avanzado,
+  Emails→Catch-all/Registros, Dominios→Transferencia) son **paneles informativos** (su
+  backend real llega con el Nodo/agente/registrador).
+- ⏭️ **Solo queda lo que depende de ti o de servicios externos:** MercadoPago
+  (redirect + **webhook**) con tus credenciales; alta sobre **Nodos reales** con el
+  agente Go (`subscribeAndProvision` completo); OAuth + verificación de email (mailer);
+  logo/colores de marca; métricas reales; rate-limit.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

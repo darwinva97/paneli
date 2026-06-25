@@ -8,12 +8,9 @@ const fakeContacts: ContactOps = {
 };
 
 describe("domains — capacidades y submódulos", () => {
-  it("DOMAIN_SUBMODULES: Resumen/DNS/Contactos listos; Transferencia pendiente", () => {
+  it("DOMAIN_SUBMODULES: todos los submódulos del módulo Dominios están listos", () => {
     const ready = (k: string) => DOMAIN_SUBMODULES.find((s) => s.key === k)?.ready;
-    expect(ready("overview")).toBe(true);
-    expect(ready("dns")).toBe(true);
-    expect(ready("contacts")).toBe(true);
-    expect(ready("transfer")).toBe(false);
+    for (const k of ["overview", "dns", "contacts", "transfer"]) expect(ready(k)).toBe(true);
   });
 
   it("domainCapabilities refleja lo implementado", () => {

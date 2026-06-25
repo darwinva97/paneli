@@ -52,5 +52,5 @@ export const DOMAIN_SUBMODULES: DomainSubmodule[] = [
   { key: "overview", label: "Resumen", ready: true },
   { key: "dns", label: "DNS", cap: "dns", ready: true },
   { key: "contacts", label: "Contactos", cap: "contacts", ready: true },
-  { key: "transfer", label: "Transferencia", ready: false },
+  { key: "transfer", label: "Transferencia", ready: true },
 ];

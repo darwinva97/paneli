@@ -260,7 +260,9 @@ export function siteContextView(d: {
               ? sslPanel(d.account, d.sslCertificates ?? [])
               : d.active === "panel"
                 ? accountSummary(d.account, d.sites.length)
-                : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
+                : d.active === "advanced"
+                  ? advancedPanel(d.account)
+                  : `<div class="card"><p class="muted">Este módulo llega en un próximo slice (ver <code>docs/08</code>).</p></div>`;
 
   const body = `${topnav("sites")}
 <p class="crumb"><a href="/panel/sites">Sitios web</a> › <b>${esc(d.account.label)}</b></p>
@@ -417,6 +419,18 @@ function accountSummary(account: WebAccountView, nSites: number): string {
 </table></div>`;
 }
 
+function advancedPanel(account: WebAccountView): string {
+  return `<div class="card"><h2>Avanzado</h2>
+<p class="muted">Herramientas técnicas de la cuenta. Las acciones se ejecutan en el Nodo al conectar el agente.</p>
+<table>
+<tr><td class="muted">Acceso SSH</td><td><code>ssh ${esc(account.externalRef ?? account.id)}@nodo</code></td></tr>
+<tr><td class="muted">Versión PHP</td><td>8.3</td></tr>
+<tr><td class="muted">Cron jobs</td><td class="muted">gestionables vía agente</td></tr>
+<tr><td class="muted">Git deploy</td><td class="muted">conectable vía agente</td></tr>
+<tr><td class="muted">Editor de zona DNS</td><td><a href="/panel/sites/${account.id}?m=dns">ir a DNS →</a></td></tr>
+</table></div>`;
+}
+
 // ── Módulo "Emails" (panel de cliente) ─────────────────────────────────────────
 
 /** Nivel 2: índice del módulo — servicios de correo del alcance. */
@@ -472,7 +486,11 @@ export function emailContextView(d: {
         ? forwardersPanel(d.account, d.forwarders ?? [])
         : d.active === "aliases"
           ? aliasesPanel(d.account, d.aliases ?? [])
-          : `<div class="card"><p class="muted">Este submódulo llega en un próximo slice.</p></div>`;
+          : d.active === "catchall"
+            ? catchallPanel(d.account)
+            : d.active === "records"
+              ? emailRecordsPanel(d.account)
+              : `<div class="card"><p class="muted">Este submódulo llega en un próximo slice.</p></div>`;
   const body = `${topnav("emails")}
 <p class="crumb"><a href="/panel/emails">Emails</a> › <b>${esc(d.account.label)}</b></p>
 <div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
@@ -536,6 +554,30 @@ function aliasesPanel(account: WebAccountView, aliases: EmailAlias[]): string {
 <div style="margin-top:12px"><button>Crear alias</button></div></form></div>`;
 }
 
+function catchallPanel(account: WebAccountView): string {
+  return `<div class="card"><h2>Buzón Catch-all</h2>
+<p class="muted">Recibe los correos enviados a direcciones inexistentes del dominio. Se activa al conectar un Nodo de correo.</p>
+<form>
+<label for="ca-dest">Buzón destino</label><input id="ca-dest" type="email" placeholder="catchall@midominio.com" style="width:320px" disabled>
+<div style="margin-top:10px"><button disabled>Activar (requiere Nodo)</button></div></form>
+<p class="muted"><a href="/panel/emails/${account.id}?m=mailboxes">Gestionar buzones →</a></p></div>`;
+}
+
+function emailRecordsPanel(account: WebAccountView): string {
+  const recs: [string, string, string][] = [
+    ["MX", "@", "mx.tunodo.net (prioridad 10)"],
+    ["TXT · SPF", "@", "v=spf1 include:tunodo.net ~all"],
+    ["TXT · DKIM", "default._domainkey", "v=DKIM1; k=rsa; p=MIGf..."],
+    ["TXT · DMARC", "_dmarc", "v=DMARC1; p=none; rua=mailto:dmarc@…"],
+  ];
+  const rows = recs
+    .map((r) => `<tr><td><span class="pill">${esc(r[0])}</span></td><td><code>${esc(r[1])}</code></td><td><code>${esc(r[2])}</code></td></tr>`)
+    .join("");
+  return `<div class="card"><h2>Registros de email (${esc(account.label)})</h2>
+<p class="muted">Configura estos registros en el DNS del dominio para entrega y antispam. Los valores definitivos los da el Nodo de correo.</p>
+<table><thead><tr><th>Tipo</th><th>Nombre</th><th>Valor</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 // ── Módulo "Dominios" (panel de cliente) ───────────────────────────────────────
 
 /** Nivel 2: portafolio + registro (simulado). */
@@ -588,7 +630,9 @@ export function domainContextView(d: {
       ? dnsPanel(`/panel/domains/${d.account.id}`, d.dnsRecords ?? [])
       : d.active === "contacts"
         ? contactsPanel(d.account, d.contacts ?? [])
-        : domainOverview(d.account);
+        : d.active === "transfer"
+          ? domainTransferPanel(d.account)
+          : domainOverview(d.account);
   const body = `${topnav("domains")}
 <p class="crumb"><a href="/panel/domains">Dominios</a> › <b>${esc(d.account.label)}</b></p>
 <div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
@@ -602,6 +646,19 @@ function domainOverview(account: WebAccountView): string {
 <tr><td class="muted">Estado</td><td><span class="pill">${esc(account.status)}</span></td></tr>
 </table>
 <p class="muted">Registro simulado (sin registrador real conectado). El editor DNS y los contactos sí persisten.</p></div>`;
+}
+
+function domainTransferPanel(account: WebAccountView): string {
+  return `<div class="card"><h2>Transferencia de dominio</h2>
+<p class="muted">Trae <code>${esc(account.label)}</code> desde otro registrador. Necesitas el <b>código EPP/Auth</b> y desbloquear el dominio en el registrador actual.</p>
+<table>
+<tr><td class="muted">Estado del bloqueo</td><td><span class="pill">desbloquéalo en tu registrador</span></td></tr>
+<tr><td class="muted">Elegibilidad</td><td class="muted">&gt; 60 días desde el registro/última transferencia</td></tr>
+</table>
+<form style="margin-top:8px">
+<label for="tr-epp">Código EPP / Auth</label><input id="tr-epp" type="text" placeholder="EPP-XXXX-XXXX" style="width:320px" disabled>
+<div style="margin-top:10px"><button disabled>Iniciar transferencia (requiere registrador)</button></div></form>
+<p class="muted">La integración con el registrador llega en una fase posterior.</p></div>`;
 }
 
 function contactsPanel(account: WebAccountView, contacts: ContactProfile[]): string {

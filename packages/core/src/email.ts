@@ -75,6 +75,6 @@ export const EMAIL_SUBMODULES: EmailSubmodule[] = [
   { key: "mailboxes", label: "Buzones", cap: "mailboxes", ready: true },
   { key: "forwarders", label: "Reenviadores", cap: "forwarders", ready: true },
   { key: "aliases", label: "Alias", cap: "aliases", ready: true },
-  { key: "catchall", label: "Catch-all", ready: false },
-  { key: "records", label: "Registros (MX/SPF/DKIM)", ready: false },
+  { key: "catchall", label: "Catch-all", ready: true },
+  { key: "records", label: "Registros (MX/SPF/DKIM)", ready: true },
 ];

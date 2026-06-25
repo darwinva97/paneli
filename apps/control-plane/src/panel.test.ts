@@ -465,3 +465,29 @@ describe("panel — Comercial (vistas)", () => {
     expect(h).toContain('action="/panel/brand"');
   });
 });
+
+describe("panel — submódulos informativos (ya no quedan 'pronto')", () => {
+  const webAcc = { id: "r1", label: "acct", status: "active", externalRef: "acct" };
+  const mailAcc = { id: "e1", label: "mail-x", status: "active", externalRef: "mail-x" };
+  const domAcc = { id: "d1", label: "midominio.com", status: "active", externalRef: "midominio.com" };
+
+  it("Sitios → Avanzado (SSH/PHP), sin 'próximo slice'", () => {
+    const h = siteContextView({ brandName: "Paneli", account: webAcc, active: "advanced", sites: [] });
+    expect(h).toContain("Avanzado");
+    expect(h).toContain("ssh ");
+    expect(h).not.toContain("próximo slice");
+  });
+
+  it("Emails → Catch-all y Registros (MX/DKIM)", () => {
+    expect(emailContextView({ brandName: "Paneli", account: mailAcc, active: "catchall", mailboxes: [] })).toContain("Catch-all");
+    const rec = emailContextView({ brandName: "Paneli", account: mailAcc, active: "records", mailboxes: [] });
+    expect(rec).toContain("Registros de email");
+    expect(rec).toContain("DKIM");
+  });
+
+  it("Dominios → Transferencia (EPP)", () => {
+    const h = domainContextView({ brandName: "Paneli", account: domAcc, active: "transfer" });
+    expect(h).toContain("Transferencia");
+    expect(h).toContain("EPP");
+  });
+});

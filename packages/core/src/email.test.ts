@@ -8,12 +8,9 @@ const fakeMailboxes: MailboxOps = {
 };
 
 describe("email — capacidades y submódulos", () => {
-  it("EMAIL_SUBMODULES: Buzones/Reenviadores/Alias listos; Catch-all pendiente", () => {
+  it("EMAIL_SUBMODULES: todos los submódulos del módulo Emails están listos", () => {
     const ready = (k: string) => EMAIL_SUBMODULES.find((s) => s.key === k)?.ready;
-    expect(ready("mailboxes")).toBe(true);
-    expect(ready("forwarders")).toBe(true);
-    expect(ready("aliases")).toBe(true);
-    expect(ready("catchall")).toBe(false);
+    for (const k of ["mailboxes", "forwarders", "aliases", "catchall", "records"]) expect(ready(k)).toBe(true);
   });
 
   it("emailCapabilities refleja solo lo implementado", () => {
