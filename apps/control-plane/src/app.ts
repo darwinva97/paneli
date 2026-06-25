@@ -11,7 +11,7 @@ import {
   type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
   type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
   type DomainManager, type ContactProfile, type VpsManager, type VpsInstance,
-  type VpsBackup, type FirewallRule, defaultVpsInstance,
+  type VpsBackup, type FirewallRule, type SshKey, defaultVpsInstance,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import { resolveLocale, type Locale } from "./i18n";
@@ -927,16 +927,51 @@ export function createApp(deps: AppDeps) {
     let instance: VpsInstance = defaultVpsInstance(account.externalRef);
     let backups: VpsBackup[] = [];
     let firewall: FirewallRule[] = [];
+    let sshKeys: SshKey[] = [];
     try {
       if (mgr?.vps) {
         instance = await mgr.vps.get(ctx, account.externalRef);
         if (active === "backups") backups = await mgr.vps.listBackups(ctx, account.externalRef);
         if (active === "firewall") firewall = await mgr.vps.listFirewall(ctx, account.externalRef);
+        if (active === "access") sshKeys = await mgr.vps.listSshKeys(ctx, account.externalRef);
       }
     } catch {
       // sin datos → instancia por defecto
     }
-    return c.html(vpsContextView({ brandName: brand(c), account, active, instance, backups, firewall }));
+    return c.html(vpsContextView({ brandName: brand(c), account, active, instance, backups, firewall, sshKeys }));
+  });
+
+  app.post("/panel/vps/:id/ssh-keys", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const publicKey = String(f["publicKey"] ?? "").trim();
+    if (ops && name && publicKey) {
+      try {
+        await ops.addSshKey(vpsCtxOf(account), account.externalRef, { name, publicKey });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}?m=access`);
+  });
+
+  app.post("/panel/vps/:id/ssh-keys/:keyId/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await vpsInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const ops = deps.resolveVpsManager?.(account)?.vps;
+    if (ops) {
+      try {
+        await ops.deleteSshKey(vpsCtxOf(account), account.externalRef, c.req.param("keyId"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/vps/${account.id}?m=access`);
   });
 
   app.post("/panel/vps/:id/backups", async (c) => {

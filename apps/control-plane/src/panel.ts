@@ -8,7 +8,7 @@ import {
   WEB_SUBMODULES, APP_CATALOG, EMAIL_SUBMODULES, DOMAIN_SUBMODULES, VPS_SUBMODULES, VPS_TEMPLATES,
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
   type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
-  type VpsInstance, type VpsBackup, type FirewallRule,
+  type VpsInstance, type VpsBackup, type FirewallRule, type SshKey,
 } from "@paneli/core";
 import { t, type Locale } from "./i18n";
 
@@ -56,6 +56,7 @@ button{background:#2563eb;color:#fff;border:none;cursor:pointer}label{display:bl
 button.danger{background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:4px 10px;font-size:12px}
 .topnav{display:flex;gap:4px;margin:0 0 18px}.topnav a{color:#374151;text-decoration:none;padding:6px 12px;border-radius:8px;font-size:14px}
 .topnav a.on{background:#0b1b34;color:#fff}.topnav a:hover{background:#eef2ff}
+.topnav .navsep{display:inline-block;width:1px;height:18px;background:#d1d5db;margin:0 6px;vertical-align:middle}
 .ctx{display:flex;gap:18px;align-items:flex-start}.side{flex:0 0 200px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:8px}
 .side .sm{display:block;padding:8px 10px;border-radius:8px;color:#374151;text-decoration:none;font-size:14px}
 .side a.sm:hover{background:#eef2ff}.side .sm.active{background:#eff6ff;color:#2563eb;font-weight:600}
@@ -157,7 +158,7 @@ ${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
 <p style="margin-top:10px"><a class="qbtn" href="/panel/team">Equipo →</a> <a class="qbtn" href="/panel/plans">Planes →</a> <a class="qbtn" href="/panel/invoices">Facturas →</a> <a class="qbtn" href="/panel/brand">Marca →</a> <a class="qbtn" href="/panel/infra">Infraestructura →</a></p></div>`
     : "";
 
-  const body = `${topnav("home", lc)}
+  const body = `${topnav("home", lc, isAdmin)}
 <div style="display:flex;justify-content:space-between;align-items:center">
 <h1>${t(lc, headingKey)}</h1>
 <span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:#2563eb">${t(lc, "action.logout")}</a></span>
@@ -171,8 +172,16 @@ ${adminCards}`;
 
 // ── Módulo "Sitios web" (loop de hosting compartido; docs/08) ──────────────────
 
-/** Nav principal (sidebar raíz liviano). `active` = clave del módulo actual. */
-function topnav(active: string, locale: Locale = "es"): string {
+export function isAdminRole(role: string): boolean {
+  return role === "owner_admin" || role === "reseller_admin";
+}
+
+/** Nav principal. `active` = clave del módulo actual. `admin` añade los accesos de
+ *  administración (Equipo/Planes/Facturas/Marca/Infra) para owner/reseller. */
+function topnav(active: string, locale: Locale = "es", admin = false): string {
+  const en = locale === "en";
+  const link = (k: string, label: string, h: string) =>
+    `<a href="${h}"${k === active ? ' class="on" aria-current="page"' : ""}>${label}</a>`;
   const items: [string, Parameters<typeof t>[1], string][] = [
     ["home", "nav.home", "/panel"],
     ["sites", "nav.sites", "/panel/sites"],
@@ -180,9 +189,18 @@ function topnav(active: string, locale: Locale = "es"): string {
     ["domains", "nav.domains", "/panel/domains"],
     ["vps", "nav.vps", "/panel/vps"],
   ];
-  return `<nav class="topnav" aria-label="${locale === "en" ? "Main" : "Principal"}">${items
-    .map(([k, nk, h]) => `<a href="${h}"${k === active ? ' class="on" aria-current="page"' : ""}>${t(locale, nk)}</a>`)
-    .join("")}</nav>`;
+  let html = items.map(([k, nk, h]) => link(k, t(locale, nk), h)).join("");
+  if (admin) {
+    const adminItems: [string, string, string][] = [
+      ["team", en ? "Team" : "Equipo", "/panel/team"],
+      ["plans", en ? "Plans" : "Planes", "/panel/plans"],
+      ["invoices", en ? "Invoices" : "Facturas", "/panel/invoices"],
+      ["brand", en ? "Brand" : "Marca", "/panel/brand"],
+      ["infra", "Infra", "/panel/infra"],
+    ];
+    html += `<span class="navsep"></span>` + adminItems.map(([k, l, h]) => link(k, l, h)).join("");
+  }
+  return `<nav class="topnav" aria-label="${en ? "Main" : "Principal"}">${html}</nav>`;
 }
 
 export interface WebAccountView {
@@ -215,7 +233,7 @@ export function sitesIndexView(d: {
 <p class="muted">${t(lc, "sites.start")}</p>
 <form method="post" action="/panel/sites/sample"><button>${t(lc, "sites.startBtn")}</button></form></div>`
       : "";
-  const body = `${topnav("sites", lc)}
+  const body = `${topnav("sites", lc, isAdminRole(d.role))}
 <h1>${t(lc, "nav.sites")}</h1>
 <p class="muted">${t(lc, "sites.desc")}</p>
 <div class="card"><h2>${t(lc, "sites.all")} (${d.accounts.length})</h2>
@@ -456,7 +474,7 @@ export function emailsIndexView(d: {
 <p class="muted">${t(lc, "emails.start")}</p>
 <form method="post" action="/panel/emails/sample"><button>${t(lc, "emails.startBtn")}</button></form></div>`
       : "";
-  const body = `${topnav("emails", lc)}
+  const body = `${topnav("emails", lc, isAdminRole(d.role))}
 <h1>${t(lc, "nav.emails")}</h1>
 <p class="muted">${t(lc, "emails.desc")}</p>
 <div class="card"><h2>${t(lc, "emails.all")} (${d.accounts.length})</h2>
@@ -599,7 +617,7 @@ export function domainsIndexView(d: {
         .join("")
     : `<tr><td colspan="2" class="muted">${t(lc, "domains.empty")}</td></tr>`;
   const msg = d.message ? `<p class="muted" style="color:#b91c1c">${esc(d.message)}</p>` : "";
-  const body = `${topnav("domains", lc)}
+  const body = `${topnav("domains", lc, isAdminRole(d.role))}
 <h1>${t(lc, "nav.domains")}</h1>
 <p class="muted">${t(lc, "domains.desc")}</p>
 <div class="card"><h2>${t(lc, "domains.all")} (${d.accounts.length})</h2>
@@ -706,7 +724,7 @@ export function vpsIndexView(d: {
 <p class="muted">${t(lc, "vps.start")}</p>
 <form method="post" action="/panel/vps/sample"><button>${t(lc, "vps.startBtn")}</button></form></div>`
       : "";
-  const body = `${topnav("vps", lc)}
+  const body = `${topnav("vps", lc, isAdminRole(d.role))}
 <h1>${t(lc, "nav.vps")}</h1>
 <p class="muted">${t(lc, "vps.desc")}</p>
 <div class="card"><h2>${t(lc, "vps.all")} (${d.accounts.length})</h2>
@@ -723,6 +741,7 @@ export function vpsContextView(d: {
   instance: VpsInstance;
   backups?: VpsBackup[];
   firewall?: FirewallRule[];
+  sshKeys?: SshKey[];
 }): string {
   const side = VPS_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -733,7 +752,7 @@ export function vpsContextView(d: {
     d.active === "os"
       ? vpsOsPanel(d.account, d.instance)
       : d.active === "access"
-        ? vpsAccessPanel(d.instance)
+        ? vpsAccessPanel(d.account, d.instance, d.sshKeys ?? [])
         : d.active === "backups"
           ? vpsBackupsPanel(d.account, d.backups ?? [])
           : d.active === "firewall"
@@ -783,11 +802,31 @@ function vpsOsPanel(account: WebAccountView, inst: VpsInstance): string {
 <div style="margin-top:12px"><button>Reinstalar</button></div></form></div>`;
 }
 
-function vpsAccessPanel(inst: VpsInstance): string {
-  return `<div class="card"><h2>Acceso SSH</h2>
-<p class="muted">Conéctate a la instancia por SSH:</p>
-<p><code>ssh root@${esc(inst.ip)}</code></p>
-<p class="muted">El terminal en navegador y las claves SSH llegan en un próximo slice.</p></div>`;
+function vpsAccessPanel(account: WebAccountView, inst: VpsInstance, sshKeys: SshKey[]): string {
+  const preview = (k: SshKey) => {
+    const parts = k.publicKey.trim().split(/\s+/);
+    return `${esc(parts[0] ?? "")} …${esc((parts[1] ?? "").slice(-16))}`;
+  };
+  const rows = sshKeys.length
+    ? sshKeys
+        .map(
+          (k) =>
+            `<tr><td>${esc(k.name)}</td><td><code>${preview(k)}</code></td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/vps/${account.id}/ssh-keys/${encodeURIComponent(k.id)}/delete" style="display:inline" onsubmit="return confirm('¿Quitar la clave ${esc(k.name)}?')"><button class="danger">Quitar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin claves. Añade tu clave pública abajo para poder conectarte.</td></tr>`;
+  return `<div class="card"><h2>Conexión SSH</h2>
+<p class="muted">Conéctate con tu propio cliente SSH (ligero: sin terminal en el servidor). Copia el comando:</p>
+<p><code>ssh root@${esc(inst.ip)}</code></p></div>
+<div class="card"><h2>Claves SSH (${sshKeys.length})</h2>
+<p class="muted">Las claves se instalan en el Nodo (authorized_keys) al conectar el agente. Añade tu clave <b>pública</b>.</p>
+<table><thead><tr><th>Nombre</th><th>Clave</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Añadir clave SSH</h2>
+<form method="post" action="/panel/vps/${account.id}/ssh-keys">
+<label for="sk-name">Nombre</label><input id="sk-name" name="name" type="text" placeholder="mi-laptop" style="width:320px" required>
+<label for="sk-key">Clave pública</label><textarea id="sk-key" name="publicKey" rows="3" placeholder="ssh-ed25519 AAAA… usuario@host" style="width:100%;box-sizing:border-box;font-family:ui-monospace,monospace;font-size:12px" required></textarea>
+<div style="margin-top:12px"><button>Añadir clave</button></div></form></div>`;
 }
 
 function vpsBackupsPanel(account: WebAccountView, backups: VpsBackup[]): string {
@@ -862,7 +901,7 @@ export function infraView(d: {
 <label for="at-node">Nodo</label><select id="at-node" name="nodeId">${nodeOpts}</select>
 <div style="margin-top:12px"><button>Atachar</button></div></form></div>`
       : "";
-  const body = `${topnav("", lc)}
+  const body = `${topnav("infra", lc, true)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Infraestructura</b></p>
 <h1>Infraestructura — Nodos</h1>
 <p class="muted">Registra servidores con el agente para aprovisionar de verdad. Cada nodo expone su <code>agentUrl</code> + token; las capacidades dicen qué tipos de servicio puede atender.</p>
@@ -918,7 +957,7 @@ export function plansView(d: {
     ([st, label, unit]) =>
       `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><label style="display:inline;min-width:160px"><input type="checkbox" name="cap_${st}"> ${esc(label)}</label><input name="limit_${st}" type="number" value="0" style="width:120px" aria-label="límite ${esc(unit)}"> <span class="muted">${esc(unit)}</span></div>`,
   ).join("");
-  const body = `${topnav("", lc)}
+  const body = `${topnav("plans", lc, true)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Planes</b></p>
 <h1>Planes</h1>
 <p class="muted">Define qué vendes: precio, ciclo y límites (entitlements) por tipo de servicio.</p>
@@ -959,7 +998,7 @@ export function invoicesView(d: {
         )
         .join("")
     : `<tr><td colspan="4" class="muted">Sin facturas todavía.</td></tr>`;
-  const body = `${topnav("", lc)}
+  const body = `${topnav("invoices", lc, true)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Facturas</b></p>
 <h1>Facturas</h1>
 <p class="muted">Marcar una factura como pagada (gateway <b>manual</b>) activa la suscripción y aprovisiona los servicios del plan.</p>
@@ -995,7 +1034,7 @@ export function teamView(d: {
         .join("")
     : `<tr><td colspan="3" class="muted">Sin invitaciones pendientes.</td></tr>`;
   const msg = d.message ? `<p class="muted">${esc(d.message)}</p>` : "";
-  const body = `${topnav("", lc)}
+  const body = `${topnav("team", lc, true)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Equipo</b></p>
 <h1>Equipo</h1>
 <p class="muted">Invita clientes (se unen a tu tenant) o resellers (con su propio sub-tenant de marca blanca). Al registrarse con el email invitado, se unen automáticamente.</p>
@@ -1028,7 +1067,7 @@ export function brandView(d: {
   const se = d.current?.supportEmail ?? "";
   const cl = d.current?.locale ?? "es";
   const opt = (v: string, label: string) => `<option value="${v}"${cl === v ? " selected" : ""}>${label}</option>`;
-  const body = `${topnav("", lc)}
+  const body = `${topnav("brand", lc, true)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Marca</b></p>
 <h1>Marca (white-label)</h1>
 <p class="muted">Tu marca aplica a ti y a tus clientes/resellers: el nombre reemplaza a "Paneli" en el panel y el idioma se usa por defecto.</p>

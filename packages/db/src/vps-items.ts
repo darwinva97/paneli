@@ -4,7 +4,7 @@
  * aprovisionamiento real requiere un ComputeProvider. docs/11.
  */
 import { and, eq } from "drizzle-orm";
-import type { VpsManager, VpsOps, VpsInstance, VpsBackup, FirewallRule } from "@paneli/core";
+import type { VpsManager, VpsOps, VpsInstance, VpsBackup, FirewallRule, SshKey } from "@paneli/core";
 import { defaultVpsInstance } from "@paneli/core";
 import type { Db } from "./client";
 import { resourceItems } from "./schema";
@@ -80,6 +80,28 @@ function vpsOps(db: Db): VpsOps {
       await db
         .delete(resourceItems)
         .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "vps-fw"), eq(resourceItems.name, id)));
+    },
+    async listSshKeys(_ctx, ref) {
+      const rows = await db
+        .select()
+        .from(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "ssh-key")));
+      return rows.map((r) => {
+        const d = (r.data ?? {}) as { name?: string; publicKey?: string };
+        return { id: r.name, name: d.name ?? "", publicKey: d.publicKey ?? "" } satisfies SshKey;
+      });
+    },
+    async addSshKey(_ctx, ref, input) {
+      const id = crypto.randomUUID();
+      await db
+        .insert(resourceItems)
+        .values({ resourceRef: ref, kind: "ssh-key", name: id, data: { name: input.name, publicKey: input.publicKey } });
+      return { id, name: input.name, publicKey: input.publicKey };
+    },
+    async deleteSshKey(_ctx, ref, id) {
+      await db
+        .delete(resourceItems)
+        .where(and(eq(resourceItems.resourceRef, ref), eq(resourceItems.kind, "ssh-key"), eq(resourceItems.name, id)));
     },
   };
 }

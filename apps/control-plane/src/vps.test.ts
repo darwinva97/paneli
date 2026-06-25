@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  TenantTree, type VpsManager, type VpsInstance, type VpsBackup, type FirewallRule, defaultVpsInstance,
+  TenantTree, type VpsManager, type VpsInstance, type VpsBackup, type FirewallRule, type SshKey, defaultVpsInstance,
 } from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
@@ -12,6 +12,7 @@ function makeApp() {
   let inst: VpsInstance = defaultVpsInstance("vps-x");
   const backups: VpsBackup[] = [];
   const fw: FirewallRule[] = [];
+  const sshKeys: SshKey[] = [];
   const mgr: VpsManager = {
     id: "db:vps",
     serviceType: "vps",
@@ -46,6 +47,18 @@ function makeApp() {
       async deleteFirewallRule(_c, _r, id) {
         const idx = fw.findIndex((x) => x.id === id);
         if (idx >= 0) fw.splice(idx, 1);
+      },
+      async listSshKeys() {
+        return sshKeys;
+      },
+      async addSshKey(_c, _r, i) {
+        const k: SshKey = { id: `k${sshKeys.length + 1}`, name: i.name, publicKey: i.publicKey };
+        sshKeys.push(k);
+        return k;
+      },
+      async deleteSshKey(_c, _r, id) {
+        const idx = sshKeys.findIndex((x) => x.id === id);
+        if (idx >= 0) sshKeys.splice(idx, 1);
       },
     },
   };
@@ -117,5 +130,14 @@ describe("control-plane / módulo VPS (rutas)", () => {
     const html = await (await app.request("/panel/vps/v1?m=firewall")).text();
     expect(html).toContain("Reglas de firewall (1)");
     expect(html).toContain("443");
+  });
+
+  it("añadir clave SSH y verla en Acceso (?m=access)", async () => {
+    const app = makeApp();
+    const r = await app.request("/panel/vps/v1/ssh-keys", form("name=laptop&publicKey=ssh-ed25519%20AAAAkey"));
+    expect(r.status).toBe(302);
+    const html = await (await app.request("/panel/vps/v1?m=access")).text();
+    expect(html).toContain("Claves SSH (1)");
+    expect(html).toContain("laptop");
   });
 });

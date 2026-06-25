@@ -38,6 +38,17 @@ export interface NewFirewallRule {
   source?: string;
 }
 
+export interface SshKey {
+  id: string;
+  name: string;
+  publicKey: string;
+}
+
+export interface NewSshKey {
+  name: string;
+  publicKey: string;
+}
+
 /** Capacidad: gestión de la instancia (detalle, energía, OS, backups, firewall). */
 export interface VpsOps {
   get(ctx: AgentContext, accountRef: string): Promise<VpsInstance>;
@@ -48,6 +59,11 @@ export interface VpsOps {
   listFirewall(ctx: AgentContext, accountRef: string): Promise<FirewallRule[]>;
   addFirewallRule(ctx: AgentContext, accountRef: string, input: NewFirewallRule): Promise<FirewallRule>;
   deleteFirewallRule(ctx: AgentContext, accountRef: string, id: string): Promise<void>;
+  // Acceso SSH por clave (ultra liviano: solo metadatos; el agente las instala en
+  // authorized_keys del Nodo). El terminal lo pone tu propio cliente SSH.
+  listSshKeys(ctx: AgentContext, accountRef: string): Promise<SshKey[]>;
+  addSshKey(ctx: AgentContext, accountRef: string, input: NewSshKey): Promise<SshKey>;
+  deleteSshKey(ctx: AgentContext, accountRef: string, id: string): Promise<void>;
 }
 
 export interface VpsManager {

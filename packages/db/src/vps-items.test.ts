@@ -54,4 +54,11 @@ describe.skipIf(!url)("dbVpsManagement (resource_items, integración Postgres)",
     await mgr.vps!.deleteFirewallRule(ctx, REF, r.id);
     expect(await mgr.vps!.listFirewall(ctx, REF)).toEqual([]);
   });
+
+  it("ssh keys: añadir, listar y borrar (acceso por clave)", async () => {
+    const k = await mgr.vps!.addSshKey(ctx, REF, { name: "laptop", publicKey: "ssh-ed25519 AAAA usuario@host" });
+    expect((await mgr.vps!.listSshKeys(ctx, REF)).map((x) => x.name)).toEqual(["laptop"]);
+    await mgr.vps!.deleteSshKey(ctx, REF, k.id);
+    expect(await mgr.vps!.listSshKeys(ctx, REF)).toEqual([]);
+  });
 });

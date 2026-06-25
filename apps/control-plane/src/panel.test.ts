@@ -60,6 +60,14 @@ describe("panel — vistas", () => {
     expect(h).not.toContain("Tenants en tu alcance");
   });
 
+  it("nav: owner ve los accesos de administración (Equipo) en el menú; el customer no", () => {
+    const owner = dashboardView({ brandName: "Paneli", role: "owner_admin", tenantId: "t", counts: COUNTS, scopeTenants: ["t"], subscriptions: [] });
+    expect(owner).toContain('class="navsep"'); // separador del bloque admin
+    expect(owner).toContain('<a href="/panel/team">Equipo</a>'); // acceso a invitar resellers/clientes
+    const customer = dashboardView({ brandName: "Paneli", role: "customer", tenantId: "x", counts: COUNTS, scopeTenants: ["x"], subscriptions: [] });
+    expect(customer).not.toContain('class="navsep"');
+  });
+
   it("roleLabel traduce los roles", () => {
     expect(roleLabel("owner_admin")).toContain("Owner");
     expect(roleLabel("reseller_admin")).toBe("Reseller");
@@ -347,6 +355,21 @@ describe("panel — módulo VPS (vistas)", () => {
     });
     expect(h).toContain("Reglas de firewall (1)");
     expect(h).toContain('action="/panel/vps/v1/firewall"');
+  });
+
+  it("vpsContextView (access) muestra el comando SSH y la gestión de claves", () => {
+    const h = vpsContextView({
+      brandName: "Paneli",
+      account: { id: "v1", label: "vps-x", status: "active", externalRef: "vps-x" },
+      active: "access",
+      instance: VPS_INST,
+      sshKeys: [{ id: "k1", name: "laptop", publicKey: "ssh-ed25519 AAAA usuario@host" }],
+    });
+    expect(h).toContain("Conexión SSH");
+    expect(h).toContain("203.0.113.5"); // ip de la instancia
+    expect(h).toContain("Claves SSH (1)");
+    expect(h).toContain("laptop");
+    expect(h).toContain('action="/panel/vps/v1/ssh-keys"');
   });
 });
 
