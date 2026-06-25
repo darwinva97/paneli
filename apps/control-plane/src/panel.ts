@@ -9,6 +9,7 @@ import {
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
   type Mailbox, type Forwarder, type EmailAlias, type ContactProfile, type VpsInstance,
 } from "@paneli/core";
+import { t, type Locale } from "./i18n";
 
 export interface PanelActor {
   role: string;
@@ -28,6 +29,7 @@ export interface DashboardData {
   counts: { sites: number; emails: number; domains: number; vps: number };
   scopeTenants: string[];
   subscriptions: { id: string; tenantId: string }[];
+  locale?: Locale;
 }
 
 export function roleLabel(role: string): string {
@@ -63,25 +65,36 @@ button.danger{background:#fff;color:#b91c1c;border:1px solid #fecaca;padding:4px
 .modcard:hover{border-color:#bfdbfe;box-shadow:0 1px 6px rgba(37,99,235,.08)}
 .modcount{font-size:28px;font-weight:700;line-height:1}.modlabel{color:#6b7280;font-size:13px;margin-top:6px}
 .qbtn{display:inline-block;margin:4px 8px 4px 0;padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;text-decoration:none;color:#2563eb;font-size:14px}
-.qbtn:hover{background:#eff6ff}@media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}}`;
+.qbtn:hover{background:#eff6ff}
+footer{max-width:980px;margin:28px auto;padding:14px 20px;color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.langsw a{color:#6b7280;text-decoration:none;padding:1px 5px;border-radius:5px}.langsw a.on{background:#0b1b34;color:#fff}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+@media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.ctx{flex-direction:column}.side{flex-basis:auto;width:100%}.topnav{overflow-x:auto}}`;
 
-export function layout(title: string, brand: string, body: string): string {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} — ${brand}</title><style>${STYLE}</style></head><body><header><span class="brand">${brand}</span><span class="muted" style="color:#cbd5e1">${title}</span></header><main>${body}</main></body></html>`;
+export function layout(title: string, brand: string, body: string, locale: Locale = "es"): string {
+  const sw = `<span class="langsw">${t(locale, "lang.label")}: <a href="?lang=es"${locale === "es" ? ' class="on" aria-current="true"' : ""}>ES</a> <a href="?lang=en"${locale === "en" ? ' class="on" aria-current="true"' : ""}>EN</a></span>`;
+  return (
+    `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} — ${esc(brand)}</title><style>${STYLE}</style></head>` +
+    `<body><header><span class="brand">${esc(brand)}</span><span class="muted" style="color:#cbd5e1">${esc(title)}</span></header>` +
+    `<main>${body}</main>` +
+    `<footer><span>${esc(brand)} · ${t(locale, "footer.tagline")}</span>${sw}</footer></body></html>`
+  );
 }
 
-export function loginView(brand: string): string {
-  const body = `<h1>Entrar al panel</h1>
+export function loginView(brand: string, locale: Locale = "es"): string {
+  const body = `<h1>${t(locale, "login.title")}</h1>
 <div class="card"><form id="authf" onsubmit="return false">
-<label>Correo</label><input name="email" type="email" placeholder="tucorreo@ejemplo.com" style="width:320px">
-<label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px">
+<label for="lf-email">${t(locale, "login.email")}</label><input id="lf-email" name="email" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com" style="width:320px">
+<label for="lf-pass">${t(locale, "login.password")}</label><input id="lf-pass" name="password" type="password" autocomplete="current-password" placeholder="••••••••" style="width:320px">
 <div style="margin-top:14px;display:flex;gap:8px">
-<button type="button" data-mode="signin">Entrar</button>
-<button type="button" data-mode="signup" style="background:#0b1b34">Crear cuenta</button>
+<button type="button" data-mode="signin">${t(locale, "login.signin")}</button>
+<button type="button" data-mode="signup" style="background:#0b1b34">${t(locale, "login.signup")}</button>
 </div>
-<p id="msg" class="muted"></p>
+<p id="msg" class="muted" role="status" aria-live="polite"></p>
 </form></div>
-<p class="muted">El primer registro se vuelve <b>Owner</b>. Datos demo: <a href="/panel/seed">sembrar</a>.</p>
+<p class="muted">${t(locale, "login.firstOwner")} ${t(locale, "login.demo")} <a href="/panel/seed">${t(locale, "login.seed")}</a>.</p>
 <script>
+const T={err:${JSON.stringify(t(locale, "login.error"))},net:${JSON.stringify(t(locale, "login.netError"))}};
 const f=document.getElementById('authf');
 f.addEventListener('click',async e=>{
   if(e.target.tagName!=='BUTTON')return;
@@ -92,80 +105,81 @@ f.addEventListener('click',async e=>{
   try{
     const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
     if(r.ok){location.href='/panel';return}
-    msg.textContent='Error: '+(await r.text()).slice(0,180);
-  }catch(_){msg.textContent='Error de red';}
+    msg.textContent=T.err+': '+(await r.text()).slice(0,180);
+  }catch(_){msg.textContent=T.net;}
 });
 </script>`;
-  return layout("Login", brand, body);
+  return layout(t(locale, "login.title"), brand, body, locale);
 }
 
 export function dashboardView(d: DashboardData): string {
-  const heading =
-    d.role === "owner_admin" ? "Administración — vista global"
-    : d.role === "reseller_admin" ? "Panel de Reseller"
-    : "Mi panel";
-  const note =
-    d.role === "owner_admin" ? "Ves todos los resellers y sus clientes (directos e indirectos)."
-    : d.role === "reseller_admin" ? "Ves tu propio tenant y tus clientes."
-    : "Ves tus servicios.";
+  const lc = d.locale ?? "es";
+  const headingKey =
+    d.role === "owner_admin" ? "home.heading.owner"
+    : d.role === "reseller_admin" ? "home.heading.reseller"
+    : "home.heading.customer";
+  const noteKey =
+    d.role === "owner_admin" ? "home.note.owner"
+    : d.role === "reseller_admin" ? "home.note.reseller"
+    : "home.note.customer";
 
   const modCard = (label: string, count: number, href: string) =>
     `<a class="modcard" href="${href}"><div class="modcount">${count}</div><div class="modlabel">${label}</div></a>`;
   const summary = `<div class="grid">
-${modCard("Sitios web", d.counts.sites, "/panel/sites")}
-${modCard("Emails", d.counts.emails, "/panel/emails")}
-${modCard("Dominios", d.counts.domains, "/panel/domains")}
-${modCard("VPS", d.counts.vps, "/panel/vps")}
+${modCard(t(lc, "nav.sites"), d.counts.sites, "/panel/sites")}
+${modCard(t(lc, "nav.emails"), d.counts.emails, "/panel/emails")}
+${modCard(t(lc, "nav.domains"), d.counts.domains, "/panel/domains")}
+${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
 </div>`;
 
-  const quick = `<div class="card"><h2>Accesos rápidos</h2>
-<a class="qbtn" href="/panel/sites">Administrar sitios</a>
-<a class="qbtn" href="/panel/emails">Administrar correo</a>
-<a class="qbtn" href="/panel/domains">Dominios</a>
-<a class="qbtn" href="/panel/vps">VPS</a></div>`;
+  const quick = `<div class="card"><h2>${t(lc, "home.quick")}</h2>
+<a class="qbtn" href="/panel/sites">${t(lc, "home.q.sites")}</a>
+<a class="qbtn" href="/panel/emails">${t(lc, "home.q.emails")}</a>
+<a class="qbtn" href="/panel/domains">${t(lc, "nav.domains")}</a>
+<a class="qbtn" href="/panel/vps">${t(lc, "nav.vps")}</a></div>`;
 
   // Vista de administración (owner/reseller): alcance de tenants + suscripciones.
   const isAdmin = d.role === "owner_admin" || d.role === "reseller_admin";
   const tenantRows = d.scopeTenants
-    .map((t) => `<tr><td><code>${t}</code>${t === d.tenantId ? ' <span class="pill">tú</span>' : ""}</td></tr>`)
+    .map((x) => `<tr><td><code>${x}</code>${x === d.tenantId ? ' <span class="pill">tú</span>' : ""}</td></tr>`)
     .join("");
   const subRows = d.subscriptions.length
     ? d.subscriptions
         .map((s) => `<tr><td><code>${s.id.slice(0, 8)}…</code></td><td><code>${s.tenantId.slice(0, 8)}…</code></td></tr>`)
         .join("")
-    : `<tr><td colspan="2" class="muted">Sin suscripciones todavía</td></tr>`;
+    : `<tr><td colspan="2" class="muted">—</td></tr>`;
   const adminCards = isAdmin
-    ? `<div class="card"><h2>Tenants en tu alcance (${d.scopeTenants.length})</h2>
+    ? `<div class="card"><h2>${t(lc, "home.scope")} (${d.scopeTenants.length})</h2>
 <table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
-<div class="card"><h2>Clientes / suscripciones (${d.subscriptions.length})</h2>
-<table><thead><tr><th>Suscripción</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table></div>`
+<div class="card"><h2>${t(lc, "home.subs")} (${d.subscriptions.length})</h2>
+<table><thead><tr><th>${t(lc, "home.subs")}</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table></div>`
     : "";
 
-  const body = `${topnav("home")}
+  const body = `${topnav("home", lc)}
 <div style="display:flex;justify-content:space-between;align-items:center">
-<h1>${heading}</h1>
-<span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:#2563eb">salir</a></span>
+<h1>${t(lc, headingKey)}</h1>
+<span class="muted"><span class="pill">${roleLabel(d.role)}</span> · <code>${d.tenantId.slice(0, 8)}…</code> · <a href="#" onclick="fetch('/api/auth/sign-out',{method:'POST'}).then(()=>location.href='/panel/login');return false" style="color:#2563eb">${t(lc, "action.logout")}</a></span>
 </div>
-<p class="muted">${note}</p>
+<p class="muted">${t(lc, noteKey)}</p>
 ${summary}
 ${quick}
 ${adminCards}`;
-  return layout("Inicio", d.brandName, body);
+  return layout(t(lc, "nav.home"), d.brandName, body, lc);
 }
 
 // ── Módulo "Sitios web" (loop de hosting compartido; docs/08) ──────────────────
 
 /** Nav principal (sidebar raíz liviano). `active` = clave del módulo actual. */
-function topnav(active: string): string {
-  const items: [string, string, string][] = [
-    ["home", "Inicio", "/panel"],
-    ["sites", "Sitios web", "/panel/sites"],
-    ["emails", "Emails", "/panel/emails"],
-    ["domains", "Dominios", "/panel/domains"],
-    ["vps", "VPS", "/panel/vps"],
+function topnav(active: string, locale: Locale = "es"): string {
+  const items: [string, Parameters<typeof t>[1], string][] = [
+    ["home", "nav.home", "/panel"],
+    ["sites", "nav.sites", "/panel/sites"],
+    ["emails", "nav.emails", "/panel/emails"],
+    ["domains", "nav.domains", "/panel/domains"],
+    ["vps", "nav.vps", "/panel/vps"],
   ];
-  return `<nav class="topnav">${items
-    .map(([k, l, h]) => `<a href="${h}"${k === active ? ' class="on"' : ""}>${l}</a>`)
+  return `<nav class="topnav" aria-label="${locale === "en" ? "Main" : "Principal"}">${items
+    .map(([k, nk, h]) => `<a href="${h}"${k === active ? ' class="on" aria-current="page"' : ""}>${t(locale, nk)}</a>`)
     .join("")}</nav>`;
 }
 
@@ -182,7 +196,9 @@ export function sitesIndexView(d: {
   role: string;
   tenantId: string;
   accounts: WebAccountView[];
+  locale?: Locale;
 }): string {
+  const lc = d.locale ?? "es";
   const rows = d.accounts.length
     ? d.accounts
         .map(
@@ -190,20 +206,20 @@ export function sitesIndexView(d: {
             `<tr><td><a href="/panel/sites/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
         )
         .join("")
-    : `<tr><td colspan="2" class="muted">No hay cuentas de hosting en tu alcance todavía.</td></tr>`;
+    : `<tr><td colspan="2" class="muted">${t(lc, "sites.empty")}</td></tr>`;
   const starter =
     d.accounts.length === 0
-      ? `<div class="card"><h2>Empieza aquí</h2>
-<p class="muted">Crea una cuenta de hosting de ejemplo para explorar el panel (sin Nodo real todavía).</p>
-<form method="post" action="/panel/sites/sample"><button>Crear cuenta de ejemplo</button></form></div>`
+      ? `<div class="card"><h2>${t(lc, "start.title")}</h2>
+<p class="muted">${t(lc, "sites.start")}</p>
+<form method="post" action="/panel/sites/sample"><button>${t(lc, "sites.startBtn")}</button></form></div>`
       : "";
-  const body = `${topnav("sites")}
-<h1>Sitios web</h1>
-<p class="muted">Cuentas de hosting que puedes administrar. Entra a una para gestionar sus sitios.</p>
-<div class="card"><h2>Todas las cuentas (${d.accounts.length})</h2>
-<table><thead><tr><th>Cuenta</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const body = `${topnav("sites", lc)}
+<h1>${t(lc, "nav.sites")}</h1>
+<p class="muted">${t(lc, "sites.desc")}</p>
+<div class="card"><h2>${t(lc, "sites.all")} (${d.accounts.length})</h2>
+<table><thead><tr><th>${t(lc, "sites.col")}</th><th>${t(lc, "col.status")}</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${starter}`;
-  return layout("Sitios web", d.brandName, body);
+  return layout(t(lc, "nav.sites"), d.brandName, body, lc);
 }
 
 /** Nivel 3: recurso elegido — sidebar contextual + contenido del submódulo activo. */
@@ -396,7 +412,9 @@ export function emailsIndexView(d: {
   role: string;
   tenantId: string;
   accounts: WebAccountView[];
+  locale?: Locale;
 }): string {
+  const lc = d.locale ?? "es";
   const rows = d.accounts.length
     ? d.accounts
         .map(
@@ -404,20 +422,20 @@ export function emailsIndexView(d: {
             `<tr><td><a href="/panel/emails/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
         )
         .join("")
-    : `<tr><td colspan="2" class="muted">No hay servicios de correo en tu alcance todavía.</td></tr>`;
+    : `<tr><td colspan="2" class="muted">${t(lc, "emails.empty")}</td></tr>`;
   const starter =
     d.accounts.length === 0
-      ? `<div class="card"><h2>Empieza aquí</h2>
-<p class="muted">Crea un servicio de correo de ejemplo para explorar los buzones (sin Nodo real todavía).</p>
-<form method="post" action="/panel/emails/sample"><button>Crear servicio de ejemplo</button></form></div>`
+      ? `<div class="card"><h2>${t(lc, "start.title")}</h2>
+<p class="muted">${t(lc, "emails.start")}</p>
+<form method="post" action="/panel/emails/sample"><button>${t(lc, "emails.startBtn")}</button></form></div>`
       : "";
-  const body = `${topnav("emails")}
-<h1>Emails</h1>
-<p class="muted">Servicios de correo que puedes administrar. Entra a uno para gestionar sus buzones.</p>
-<div class="card"><h2>Todos los servicios (${d.accounts.length})</h2>
-<table><thead><tr><th>Servicio</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const body = `${topnav("emails", lc)}
+<h1>${t(lc, "nav.emails")}</h1>
+<p class="muted">${t(lc, "emails.desc")}</p>
+<div class="card"><h2>${t(lc, "emails.all")} (${d.accounts.length})</h2>
+<table><thead><tr><th>${t(lc, "emails.col")}</th><th>${t(lc, "col.status")}</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${starter}`;
-  return layout("Emails", d.brandName, body);
+  return layout(t(lc, "nav.emails"), d.brandName, body, lc);
 }
 
 /** Nivel 3: recurso de correo — sidebar contextual + submódulo activo. */
@@ -514,7 +532,9 @@ export function domainsIndexView(d: {
   tenantId: string;
   accounts: WebAccountView[];
   message?: string;
+  locale?: Locale;
 }): string {
+  const lc = d.locale ?? "es";
   const rows = d.accounts.length
     ? d.accounts
         .map(
@@ -522,19 +542,19 @@ export function domainsIndexView(d: {
             `<tr><td><a href="/panel/domains/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
         )
         .join("")
-    : `<tr><td colspan="2" class="muted">Tu portafolio está vacío. Registra un dominio abajo.</td></tr>`;
+    : `<tr><td colspan="2" class="muted">${t(lc, "domains.empty")}</td></tr>`;
   const msg = d.message ? `<p class="muted" style="color:#b91c1c">${esc(d.message)}</p>` : "";
-  const body = `${topnav("domains")}
-<h1>Dominios</h1>
-<p class="muted">Portafolio de dominios y registro.</p>
-<div class="card"><h2>Portafolio de dominios (${d.accounts.length})</h2>
-<table><thead><tr><th>Dominio</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
-<div class="card"><h2>Registrar un dominio <span class="muted" style="font-weight:400">(simulado)</span></h2>
+  const body = `${topnav("domains", lc)}
+<h1>${t(lc, "nav.domains")}</h1>
+<p class="muted">${t(lc, "domains.desc")}</p>
+<div class="card"><h2>${t(lc, "domains.all")} (${d.accounts.length})</h2>
+<table><thead><tr><th>${t(lc, "domains.col")}</th><th>${t(lc, "col.status")}</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>${t(lc, "domains.register")} <span class="muted" style="font-weight:400">(simulado)</span></h2>
 ${msg}
 <form method="post" action="/panel/domains/register">
-<label>Dominio</label><input name="domain" type="text" placeholder="midominio.com" style="width:320px" required>
-<div style="margin-top:12px"><button>Registrar</button></div></form></div>`;
-  return layout("Dominios", d.brandName, body);
+<label for="dom-reg">${t(lc, "domains.col")}</label><input id="dom-reg" name="domain" type="text" placeholder="midominio.com" style="width:320px" required>
+<div style="margin-top:12px"><button>${t(lc, "domains.registerBtn")}</button></div></form></div>`;
+  return layout(t(lc, "nav.domains"), d.brandName, body, lc);
 }
 
 /** Nivel 3: dominio seleccionado — sidebar contextual + submódulo. */
@@ -599,7 +619,9 @@ export function vpsIndexView(d: {
   role: string;
   tenantId: string;
   accounts: WebAccountView[];
+  locale?: Locale;
 }): string {
+  const lc = d.locale ?? "es";
   const rows = d.accounts.length
     ? d.accounts
         .map(
@@ -607,20 +629,20 @@ export function vpsIndexView(d: {
             `<tr><td><a href="/panel/vps/${a.id}">${esc(a.label)}</a></td><td><span class="pill">${esc(a.status)}</span></td></tr>`,
         )
         .join("")
-    : `<tr><td colspan="2" class="muted">No tienes instancias VPS. Crea una de ejemplo abajo.</td></tr>`;
+    : `<tr><td colspan="2" class="muted">${t(lc, "vps.empty")}</td></tr>`;
   const starter =
     d.accounts.length === 0
-      ? `<div class="card"><h2>Empieza aquí</h2>
-<p class="muted">Crea una instancia VPS de ejemplo para explorar la gestión (simulada, sin hypervisor real).</p>
-<form method="post" action="/panel/vps/sample"><button>Crear VPS de ejemplo</button></form></div>`
+      ? `<div class="card"><h2>${t(lc, "start.title")}</h2>
+<p class="muted">${t(lc, "vps.start")}</p>
+<form method="post" action="/panel/vps/sample"><button>${t(lc, "vps.startBtn")}</button></form></div>`
       : "";
-  const body = `${topnav("vps")}
-<h1>VPS</h1>
-<p class="muted">Instancias de servidor virtual que puedes administrar.</p>
-<div class="card"><h2>Tus instancias (${d.accounts.length})</h2>
-<table><thead><tr><th>Instancia</th><th>Estado</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const body = `${topnav("vps", lc)}
+<h1>${t(lc, "nav.vps")}</h1>
+<p class="muted">${t(lc, "vps.desc")}</p>
+<div class="card"><h2>${t(lc, "vps.all")} (${d.accounts.length})</h2>
+<table><thead><tr><th>${t(lc, "vps.col")}</th><th>${t(lc, "col.status")}</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${starter}`;
-  return layout("VPS", d.brandName, body);
+  return layout(t(lc, "nav.vps"), d.brandName, body, lc);
 }
 
 /** Nivel 3: instancia seleccionada — sidebar contextual + submódulo. */

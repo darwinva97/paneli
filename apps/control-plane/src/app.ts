@@ -4,7 +4,8 @@
  * auth reales. El wiring real (DB Postgres, sesión better-auth, árbol desde DB)
  * se hace en el entrypoint del runtime (Fase 2/3).
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
 import {
   TenantTree, type ManagementDriver, type Website, type Database, type FtpAccount,
   type DnsRecord, type SslCertificate, type InstalledApp, type AgentContext,
@@ -12,6 +13,7 @@ import {
   type DomainManager, type ContactProfile, type VpsManager, type VpsInstance, defaultVpsInstance,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
+import { resolveLocale, type Locale } from "./i18n";
 import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
@@ -113,8 +115,15 @@ export function createApp(deps: AppDeps) {
 
   // ── Panel (frontend server-rendered; auth con better-auth/sesión) ───────────
   const brand = () => deps.brandName ?? "Paneli";
+  // Idioma por petición: ?lang= (se persiste en cookie) → cookie → "es".
+  const localeOf = (c: Context): Locale => {
+    const q = c.req.query("lang");
+    const loc = resolveLocale({ query: q ?? null, cookie: getCookie(c, "lang") ?? null });
+    if (q) setCookie(c, "lang", loc, { path: "/", maxAge: 31536000 });
+    return loc;
+  };
 
-  app.get("/panel/login", (c) => c.html(loginView(brand())));
+  app.get("/panel/login", (c) => c.html(loginView(brand(), localeOf(c))));
 
   app.get("/panel/seed", async (c) => {
     if (!deps.seedDemo) return c.text("seed no disponible", 404);
@@ -163,6 +172,7 @@ export function createApp(deps: AppDeps) {
         counts: { sites, emails, domains, vps },
         scopeTenants: scope,
         subscriptions,
+        locale: localeOf(c),
       }),
     );
   });
@@ -189,7 +199,9 @@ export function createApp(deps: AppDeps) {
     } catch {
       // DB vacía / tenant inválido → índice vacío
     }
-    return c.html(sitesIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+    return c.html(
+      sitesIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+    );
   });
 
   // Onboarding: crea una cuenta de hosting de ejemplo bajo el tenant del actor.
@@ -466,7 +478,9 @@ export function createApp(deps: AppDeps) {
     } catch {
       // DB vacía → índice vacío
     }
-    return c.html(emailsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+    return c.html(
+      emailsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+    );
   });
 
   app.post("/panel/emails/sample", async (c) => {
@@ -628,6 +642,7 @@ export function createApp(deps: AppDeps) {
         role: actor.role,
         tenantId: actor.tenantId,
         accounts,
+        locale: localeOf(c),
         ...(message ? { message } : {}),
       }),
     );
@@ -759,7 +774,9 @@ export function createApp(deps: AppDeps) {
     } catch {
       // DB vacía → sin instancias
     }
-    return c.html(vpsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts }));
+    return c.html(
+      vpsIndexView({ brandName: brand(), role: actor.role, tenantId: actor.tenantId, accounts, locale: localeOf(c) }),
+    );
   });
 
   app.post("/panel/vps/sample", async (c) => {

@@ -298,3 +298,39 @@ describe("panel — módulo VPS (vistas)", () => {
     expect(h).toContain("Ubuntu 22.04");
   });
 });
+
+describe("panel — i18n y accesibilidad", () => {
+  it("layout en español incluye lang, footer y selector de idioma", () => {
+    const h = loginView("Paneli", "es");
+    expect(h).toContain('lang="es"');
+    expect(h).toContain("langsw");
+    expect(h).toContain('href="?lang=en"');
+  });
+
+  it("loginView en inglés traduce textos y nav", () => {
+    const h = loginView("Paneli", "en");
+    expect(h).toContain('lang="en"');
+    expect(h).toContain("Sign in");
+    expect(h).toContain("Websites"); // nav traducido
+  });
+
+  it("sitesIndexView en inglés traduce título, vacío y botón", () => {
+    const h = sitesIndexView({ brandName: "Paneli", role: "customer", tenantId: "t", accounts: [], locale: "en" });
+    expect(h).toContain("No hosting accounts in your scope yet.");
+    expect(h).toContain("Create sample account");
+  });
+
+  it("dashboardView en inglés traduce el resumen", () => {
+    const h = dashboardView({
+      brandName: "Paneli",
+      role: "customer",
+      tenantId: "x",
+      counts: { sites: 0, emails: 0, domains: 0, vps: 0 },
+      scopeTenants: ["x"],
+      subscriptions: [],
+      locale: "en",
+    });
+    expect(h).toContain("My panel");
+    expect(h).toContain("Quick actions");
+  });
+});
