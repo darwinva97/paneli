@@ -15,6 +15,7 @@ import {
   saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
   listWebResources, getWebResource, ensureSampleWebAccount, registerDomain, listDomainResources,
   itemQuota, createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
+  createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -228,5 +229,36 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
 
     await deleteNode(db, nodeId, [A.tenant]);
     expect((await listNodes(db, [A.tenant])).some((x) => x.id === nodeId)).toBe(false);
+  });
+
+  it("comercial: crear plan → contratar (manual) → factura abierta → pagar activa + provisiona", async () => {
+    const planId = await createPlan(db, {
+      tenantId: A.tenant,
+      name: "Plan Web",
+      price: 49,
+      currency: "PEN",
+      billingCycle: "monthly",
+      entitlements: [{ serviceType: "web", limits: { sites: 5 } }],
+    });
+    expect((await listPlans(db, [A.tenant])).some((p) => p.id === planId && p.name === "Plan Web")).toBe(true);
+
+    const { subscriptionId, invoiceId } = await subscribeManual(db, {
+      sellerTenantId: A.tenant,
+      customerId: "altu",
+      planId,
+    });
+    const inv = (await listInvoices(db, [A.tenant])).find((i) => i.id === invoiceId);
+    expect(inv?.status).toBe("open");
+    expect(inv?.amount).toBe(49);
+
+    // Marcar pagada → suscripción activa + recurso web provisionado.
+    expect(await payInvoiceManual(db, invoiceId, [A.tenant])).toBe(true);
+    const [s] = await db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.id, subscriptionId));
+    expect(s?.status).toBe("active");
+    const provisioned = await db.select().from(resources).where(eq(resources.subscriptionId, subscriptionId));
+    expect(provisioned.some((r) => r.serviceType === "web")).toBe(true);
+
+    // Idempotente.
+    expect(await payInvoiceManual(db, invoiceId, [A.tenant])).toBe(true);
   });
 });

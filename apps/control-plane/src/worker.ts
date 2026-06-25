@@ -8,6 +8,7 @@ import {
   ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
   dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota,
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
+  createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
@@ -67,6 +68,12 @@ export default {
         await setNodeStatus(db, nodeId, status);
         return status;
       },
+      // Comercial: planes, alta (manual) y facturas.
+      listPlans: (tenantIds) => listPlans(db, tenantIds),
+      createPlan: (input) => createPlan(db, input),
+      subscribePlan: (input) => subscribeManual(db, input),
+      listInvoices: (tenantIds) => listInvoices(db, tenantIds),
+      payInvoice: (invoiceId, tenantIds) => payInvoiceManual(db, invoiceId, tenantIds),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

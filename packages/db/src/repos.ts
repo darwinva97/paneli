@@ -10,7 +10,7 @@ import type {
 import type { Db } from "./client";
 import {
   subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements,
-  invoices, resources, nodes, nodeCapabilities, resourceItems,
+  invoices, payments, resources, nodes, nodeCapabilities, resourceItems,
 } from "./schema";
 
 // ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
@@ -358,6 +358,143 @@ export async function attachNode(db: Db, resourceId: string, nodeId: string, ten
     .limit(1);
   if (!r) return false;
   await db.update(resources).set({ nodeId }).where(eq(resources.id, resourceId));
+  return true;
+}
+
+// ── Comercial: planes, alta (manual), facturas ────────────────────────────────
+
+export interface PlanRow {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  billingCycle: string;
+  entitlements: { serviceType: string; limits: Record<string, number> }[];
+}
+
+export async function createPlan(
+  db: Db,
+  input: {
+    tenantId: string;
+    name: string;
+    price: number;
+    currency?: string;
+    billingCycle?: string;
+    entitlements: { serviceType: string; limits: Record<string, number> }[];
+  },
+): Promise<string> {
+  const [p] = await db
+    .insert(plans)
+    .values({
+      tenantId: input.tenantId,
+      name: input.name,
+      price: String(input.price),
+      currency: input.currency ?? "PEN",
+      billingCycle: (input.billingCycle ?? "monthly") as "monthly",
+    })
+    .returning({ id: plans.id });
+  const ents = input.entitlements.filter((e) => e.serviceType);
+  if (ents.length) {
+    await db.insert(planEntitlements).values(ents.map((e) => ({ planId: p!.id, serviceType: e.serviceType, limits: e.limits })));
+  }
+  return p!.id;
+}
+
+export async function listPlans(db: Db, tenantIds: string[]): Promise<PlanRow[]> {
+  if (tenantIds.length === 0) return [];
+  const ps = await db.select().from(plans).where(inArray(plans.tenantId, tenantIds));
+  if (ps.length === 0) return [];
+  const ents = await db
+    .select()
+    .from(planEntitlements)
+    .where(inArray(planEntitlements.planId, ps.map((p) => p.id)));
+  const byPlan = new Map<string, { serviceType: string; limits: Record<string, number> }[]>();
+  for (const e of ents) {
+    byPlan.set(e.planId, [...(byPlan.get(e.planId) ?? []), { serviceType: e.serviceType, limits: (e.limits ?? {}) as Record<string, number> }]);
+  }
+  return ps.map((p) => ({
+    id: p.id,
+    name: p.name,
+    price: Number(p.price),
+    currency: p.currency,
+    billingCycle: p.billingCycle,
+    entitlements: byPlan.get(p.id) ?? [],
+  }));
+}
+
+/** Alta manual: plan → suscripción (pending) + entitlements + factura (open). El
+ *  cobro es out-of-band; al marcar la factura pagada se activa y se provisiona. */
+export async function subscribeManual(
+  db: Db,
+  input: { sellerTenantId: string; customerId: string; planId: string },
+): Promise<{ subscriptionId: string; invoiceId: string }> {
+  const plan = await loadPlanWithEntitlements(db, input.planId);
+  const sub = await createSubscription(db, {
+    tenantId: input.sellerTenantId,
+    customerId: input.customerId,
+    planId: input.planId,
+  });
+  const eff: Record<string, Record<string, number>> = {};
+  for (const e of plan.entitlements) eff[e.serviceType] = e.limits as Record<string, number>;
+  await saveSubscriptionEntitlements(db, sub.id, eff as never);
+  const inv = await createInvoice(db, {
+    subscriptionId: sub.id,
+    tenantId: input.sellerTenantId,
+    total: plan.price,
+    currency: plan.currency,
+    lines: [{ desc: plan.name, amount: plan.price }],
+  });
+  return { subscriptionId: sub.id, invoiceId: inv.id };
+}
+
+export async function listInvoices(
+  db: Db,
+  tenantIds: string[],
+): Promise<{ id: string; amount: number; currency: string; status: string; subscriptionId: string | null }[]> {
+  if (tenantIds.length === 0) return [];
+  const rows = await db
+    .select({
+      id: invoices.id,
+      amount: invoices.amount,
+      currency: invoices.currency,
+      status: invoices.status,
+      subscriptionId: invoices.subscriptionId,
+    })
+    .from(invoices)
+    .where(inArray(invoices.tenantId, tenantIds));
+  return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
+}
+
+/** Marca una factura como pagada (gateway manual): paga → suscripción activa →
+ *  provisiona un Recurso demo por cada entitlement. Idempotente. */
+export async function payInvoiceManual(db: Db, invoiceId: string, tenantIds: string[]): Promise<boolean> {
+  if (tenantIds.length === 0) return false;
+  const [inv] = await db
+    .select({ id: invoices.id, sub: invoices.subscriptionId, status: invoices.status, amount: invoices.amount })
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), inArray(invoices.tenantId, tenantIds)))
+    .limit(1);
+  if (!inv || !inv.sub) return false;
+  if (inv.status === "paid") return true;
+
+  await db.update(invoices).set({ status: "paid" }).where(eq(invoices.id, invoiceId));
+  await db.insert(payments).values({ invoiceId, amount: inv.amount, status: "paid" });
+  await db.update(subscriptions).set({ status: "active" }).where(eq(subscriptions.id, inv.sub));
+
+  // Provisiona un Recurso (demo db:*) por cada tipo de servicio del plan.
+  const ents = await db
+    .select()
+    .from(subscriptionEntitlements)
+    .where(eq(subscriptionEntitlements.subscriptionId, inv.sub));
+  for (const e of ents) {
+    await db.insert(resources).values({
+      subscriptionId: inv.sub,
+      serviceType: e.serviceType,
+      driver: `db:${e.serviceType}`,
+      status: "active",
+      externalRef: `${e.serviceType}-${inv.sub.slice(0, 8)}`,
+    });
+  }
   return true;
 }
 

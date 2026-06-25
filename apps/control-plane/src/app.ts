@@ -18,7 +18,7 @@ import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView, layout,
+  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -41,6 +41,23 @@ export interface InfraNode {
   agentUrl: string | null;
   status: string;
   capabilities: string[];
+}
+
+export interface PlanView {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  billingCycle: string;
+  entitlements: { serviceType: string; limits: Record<string, number> }[];
+}
+
+export interface InvoiceView {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  subscriptionId: string | null;
 }
 
 /** Cuenta + contexto para operar (externalRef + agente del Nodo, si lo tiene). */
@@ -112,6 +129,19 @@ export interface AppDeps {
   attachNode?: (resourceId: string, nodeId: string, tenantIds: string[]) => Promise<boolean>;
   /** Comprueba la salud del agente del Nodo y devuelve el nuevo estado. */
   pingNode?: (nodeId: string, tenantIds: string[]) => Promise<string>;
+  // ── Comercial: planes, alta (manual), facturas ──
+  listPlans?: (tenantIds: string[]) => Promise<PlanView[]>;
+  createPlan?: (input: {
+    tenantId: string;
+    name: string;
+    price: number;
+    currency?: string;
+    billingCycle?: string;
+    entitlements: { serviceType: string; limits: Record<string, number> }[];
+  }) => Promise<string>;
+  subscribePlan?: (input: { sellerTenantId: string; customerId: string; planId: string }) => Promise<{ subscriptionId: string; invoiceId: string }>;
+  listInvoices?: (tenantIds: string[]) => Promise<InvoiceView[]>;
+  payInvoice?: (invoiceId: string, tenantIds: string[]) => Promise<boolean>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -974,6 +1004,79 @@ export function createApp(deps: AppDeps) {
     return c.redirect(
       `/panel/infra?msg=${encodeURIComponent(ok ? "Nodo atachado al recurso (ahora usa el agente real)." : "No se pudo atachar.")}`,
     );
+  });
+
+  // ── Comercial: planes, alta (manual), facturas ──────────────────────────────
+  const PLAN_DIM: Record<string, string> = { web: "sites", email: "mailboxes", db: "databases", dns: "zones", vps: "vcpu" };
+
+  app.get("/panel/plans", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const scope = (await deps.getTree()).subtree(actor.tenantId);
+    const plans = deps.listPlans ? await deps.listPlans(scope).catch(() => []) : [];
+    return c.html(plansView({ brandName: brand(), locale: localeOf(c), plans }));
+  });
+
+  app.post("/panel/plans", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const price = Number(f["price"] ?? 0) || 0;
+    const currency = String(f["currency"] ?? "PEN").trim() || "PEN";
+    const billingCycle = String(f["billingCycle"] ?? "monthly");
+    const entitlements: { serviceType: string; limits: Record<string, number> }[] = [];
+    for (const st of Object.keys(PLAN_DIM)) {
+      if (f[`cap_${st}`]) {
+        const lim = Number(f[`limit_${st}`] ?? 0) || 0;
+        entitlements.push({ serviceType: st, limits: { [PLAN_DIM[st]!]: lim } });
+      }
+    }
+    if (deps.createPlan && name) {
+      try {
+        await deps.createPlan({ tenantId: actor.tenantId, name, price, currency, billingCycle, entitlements });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/plans");
+  });
+
+  app.post("/panel/plans/:id/subscribe", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (deps.subscribePlan) {
+      try {
+        await deps.subscribePlan({ sellerTenantId: actor.tenantId, customerId: actor.userId, planId: c.req.param("id") });
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/invoices");
+  });
+
+  app.get("/panel/invoices", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    const scope = (await deps.getTree()).subtree(actor.tenantId);
+    const invoices = deps.listInvoices ? await deps.listInvoices(scope).catch(() => []) : [];
+    return c.html(invoicesView({ brandName: brand(), locale: localeOf(c), invoices }));
+  });
+
+  app.post("/panel/invoices/:id/pay", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (deps.payInvoice) {
+      const scope = (await deps.getTree()).subtree(actor.tenantId);
+      try {
+        await deps.payInvoice(c.req.param("id"), scope);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/invoices");
   });
 
   return app;

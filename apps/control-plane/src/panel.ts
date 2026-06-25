@@ -153,7 +153,7 @@ ${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
 <table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
 <div class="card"><h2>${t(lc, "home.subs")} (${d.subscriptions.length})</h2>
 <table><thead><tr><th>${t(lc, "home.subs")}</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table>
-<p style="margin-top:10px"><a class="qbtn" href="/panel/infra">Infraestructura (Nodos) →</a></p></div>`
+<p style="margin-top:10px"><a class="qbtn" href="/panel/plans">Planes →</a> <a class="qbtn" href="/panel/invoices">Facturas →</a> <a class="qbtn" href="/panel/infra">Infraestructura →</a></p></div>`
     : "";
 
   const body = `${topnav("home", lc)}
@@ -787,4 +787,85 @@ ${attachCard}
 </div>
 <div style="margin-top:12px"><button>Registrar nodo</button></div></form></div>`;
   return layout("Infraestructura", d.brandName, body, lc);
+}
+
+// ── Comercial: planes y facturas (owner/reseller) ──────────────────────────────
+
+export function plansView(d: {
+  brandName: string;
+  locale?: Locale;
+  plans: { id: string; name: string; price: number; currency: string; billingCycle: string; entitlements: { serviceType: string; limits: Record<string, number> }[] }[];
+}): string {
+  const lc = d.locale ?? "es";
+  const rows = d.plans.length
+    ? d.plans
+        .map((p) => {
+          const ents =
+            p.entitlements
+              .map((e) => `${esc(e.serviceType)}: ${Object.entries(e.limits).map(([k, v]) => `${k} ${v}`).join(", ")}`)
+              .join(" · ") || "—";
+          return `<tr><td>${esc(p.name)}</td><td>${p.price} ${esc(p.currency)} / ${esc(p.billingCycle)}</td><td class="muted">${ents}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/plans/${p.id}/subscribe" style="display:inline"><button>Contratar</button></form></td></tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="4" class="muted">Aún no tienes planes. Crea uno abajo.</td></tr>`;
+  const TYPES: [string, string, string][] = [
+    ["web", "Sitios web", "sitios"],
+    ["email", "Emails", "buzones"],
+    ["db", "Bases de datos", "bases"],
+    ["dns", "DNS", "zonas"],
+    ["vps", "VPS", "vCPU"],
+  ];
+  const capRows = TYPES.map(
+    ([st, label, unit]) =>
+      `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><label style="display:inline;min-width:160px"><input type="checkbox" name="cap_${st}"> ${esc(label)}</label><input name="limit_${st}" type="number" value="0" style="width:120px" aria-label="límite ${esc(unit)}"> <span class="muted">${esc(unit)}</span></div>`,
+  ).join("");
+  const body = `${topnav("", lc)}
+<p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Planes</b></p>
+<h1>Planes</h1>
+<p class="muted">Define qué vendes: precio, ciclo y límites (entitlements) por tipo de servicio.</p>
+<div class="card"><h2>Tus planes (${d.plans.length})</h2>
+<table><thead><tr><th>Plan</th><th>Precio</th><th>Incluye</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear plan</h2>
+<form method="post" action="/panel/plans">
+<label for="pl-name">Nombre</label><input id="pl-name" name="name" type="text" placeholder="Negocio" style="width:320px" required>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<div><label for="pl-price">Precio</label><input id="pl-price" name="price" type="number" value="0" style="width:120px"></div>
+<div><label for="pl-cur">Moneda</label><input id="pl-cur" name="currency" type="text" value="PEN" style="width:90px"></div>
+<div><label for="pl-cyc">Ciclo</label><select id="pl-cyc" name="billingCycle"><option value="monthly">mensual</option><option value="yearly">anual</option><option value="one_time">único</option></select></div>
+</div>
+<label style="margin-top:10px">Incluye (marca + límite)</label>
+${capRows}
+<div style="margin-top:12px"><button>Crear plan</button></div></form></div>`;
+  return layout("Planes", d.brandName, body, lc);
+}
+
+export function invoicesView(d: {
+  brandName: string;
+  locale?: Locale;
+  invoices: { id: string; amount: number; currency: string; status: string; subscriptionId: string | null }[];
+}): string {
+  const lc = d.locale ?? "es";
+  const statusPill = (s: string) =>
+    s === "paid"
+      ? '<span class="pill" style="background:#ecfdf5;color:#059669;border-color:#a7f3d0">pagada</span>'
+      : s === "open" || s === "draft"
+        ? '<span class="pill" style="background:#fffbeb;color:#b45309;border-color:#fde68a">abierta</span>'
+        : `<span class="pill">${esc(s)}</span>`;
+  const rows = d.invoices.length
+    ? d.invoices
+        .map(
+          (i) =>
+            `<tr><td><code>${esc(i.id.slice(0, 8))}…</code></td><td>${i.amount} ${esc(i.currency)}</td><td>${statusPill(i.status)}</td>` +
+            `<td style="text-align:right">${i.status === "open" || i.status === "draft" ? `<form method="post" action="/panel/invoices/${i.id}/pay" style="display:inline"><button>Marcar pagada</button></form>` : "—"}</td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Sin facturas todavía.</td></tr>`;
+  const body = `${topnav("", lc)}
+<p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Facturas</b></p>
+<h1>Facturas</h1>
+<p class="muted">Marcar una factura como pagada (gateway <b>manual</b>) activa la suscripción y aprovisiona los servicios del plan.</p>
+<div class="card"><h2>Facturas (${d.invoices.length})</h2>
+<table><thead><tr><th>Factura</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return layout("Facturas", d.brandName, body, lc);
 }

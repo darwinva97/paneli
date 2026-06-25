@@ -168,9 +168,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   un Recurso** → activa el path `agent:*` real. **Puente a producción**: registrar el
   Nodo real + atacharlo y el panel opera contra el agente (el agente Go debe exponer
   los endpoints de docs/08 y docs/10).
-- ⏭️ Flujo comercial (builder de planes, alta + pago MercadoPago + webhook,
-  invitaciones, white-label, UI de facturas); OAuth + verificación de email;
-  submódulos "pronto"; métricas; hardening (CSRF/rate-limit/cifrado).
+- ✅ **Flujo comercial (`docs/13`)**: `/panel/plans` (builder: precio/ciclo +
+  entitlements por tipo) → **Contratar** (`subscribeManual`: suscripción+factura) →
+  `/panel/invoices` → **Marcar pagada** (`payInvoiceManual`: activa + provisiona un
+  Recurso `db:*` por entitlement). Gateway **manual** (día 1). Enlaces desde el Inicio.
+- ⏭️ MercadoPago (alta con redirect + **webhook**) cuando haya credenciales;
+  invitaciones de clientes/resellers; white-label por tenant; OAuth + verificación
+  de email; submódulos "pronto"; métricas; hardening (CSRF/rate-limit/cifrado);
+  alta sobre Nodos reales con `subscribeAndProvision` completo.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

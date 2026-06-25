@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView,
+  vpsIndexView, vpsContextView, infraView, plansView, invoicesView,
 } from "./panel";
 
 const VPS_INST = {
@@ -379,7 +379,7 @@ describe("panel — Infraestructura (vista)", () => {
     expect(h).toContain('action="/panel/infra/attach"'); // atachar
   });
 
-  it("dashboard owner enlaza a Infraestructura", () => {
+  it("dashboard owner enlaza a Infraestructura, Planes y Facturas", () => {
     const h = dashboardView({
       brandName: "Paneli",
       role: "owner_admin",
@@ -389,5 +389,32 @@ describe("panel — Infraestructura (vista)", () => {
       subscriptions: [],
     });
     expect(h).toContain('href="/panel/infra"');
+    expect(h).toContain('href="/panel/plans"');
+    expect(h).toContain('href="/panel/invoices"');
+  });
+});
+
+describe("panel — Comercial (vistas)", () => {
+  it("plansView muestra planes, contratar y el formulario de creación", () => {
+    const h = plansView({
+      brandName: "Paneli",
+      plans: [
+        { id: "p1", name: "Negocio", price: 49, currency: "PEN", billingCycle: "monthly", entitlements: [{ serviceType: "web", limits: { sites: 3 } }] },
+      ],
+    });
+    expect(h).toContain("Negocio");
+    expect(h).toContain('action="/panel/plans/p1/subscribe"'); // contratar
+    expect(h).toContain('action="/panel/plans"'); // crear
+    expect(h).toContain("cap_web");
+  });
+
+  it("invoicesView muestra facturas y 'marcar pagada' en las abiertas", () => {
+    const h = invoicesView({
+      brandName: "Paneli",
+      invoices: [{ id: "inv12345", amount: 49, currency: "PEN", status: "open", subscriptionId: "s1" }],
+    });
+    expect(h).toContain("49 PEN");
+    expect(h).toContain("abierta");
+    expect(h).toContain('action="/panel/invoices/inv12345/pay"');
   });
 });
