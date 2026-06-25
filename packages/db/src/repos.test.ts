@@ -16,6 +16,8 @@ import {
   listWebResources, getWebResource, ensureSampleWebAccount, registerDomain, listDomainResources,
   itemQuota, createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
+  createInvitation, createResellerInvitation, listInvitations, listMemberships,
+  bootstrapMembership, membershipForUser,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -260,5 +262,30 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
 
     // Idempotente.
     expect(await payInvoiceManual(db, invoiceId, [A.tenant])).toBe(true);
+  });
+
+  it("equipo: invitar cliente → al registrarse con ese email se une (no crea owner)", async () => {
+    await db.insert(users).values({ id: "inv-cli", email: "cliente@x.com" });
+    await createInvitation(db, { tenantId: A.tenant, role: "customer", email: "Cliente@X.com" }); // se normaliza
+    await bootstrapMembership(db, "inv-cli", "cliente@x.com"); // simula el signup
+    expect(await membershipForUser(db, "inv-cli")).toEqual({ tenantId: A.tenant, role: "customer" });
+    expect((await listInvitations(db, [A.tenant])).find((i) => i.email === "cliente@x.com")?.used).toBe(true);
+    expect((await listMemberships(db, [A.tenant])).some((x) => x.email === "cliente@x.com" && x.role === "customer")).toBe(true);
+  });
+
+  it("equipo: invitar reseller crea sub-tenant hijo + rol reseller_admin", async () => {
+    await db.insert(users).values({ id: "inv-res", email: "ana@x.com" });
+    await createResellerInvitation(db, { parentTenantId: A.tenant, name: "Hosting Ana", email: "ana@x.com" });
+    await bootstrapMembership(db, "inv-res", "ana@x.com");
+    const m = await membershipForUser(db, "inv-res");
+    expect(m?.role).toBe("reseller_admin");
+    const child = (await listTenants(db)).find((tn) => tn.id === m!.tenantId);
+    expect(child?.parentId).toBe(A.tenant);
+  });
+
+  it("sin invitación, el bootstrap crea un tenant owner propio", async () => {
+    await db.insert(users).values({ id: "solo", email: "solo@x.com" });
+    await bootstrapMembership(db, "solo", "solo@x.com");
+    expect((await membershipForUser(db, "solo"))?.role).toBe("owner_admin");
   });
 });

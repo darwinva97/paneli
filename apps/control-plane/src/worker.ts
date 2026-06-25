@@ -9,6 +9,7 @@ import {
   dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota,
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
+  createInvitation, createResellerInvitation, listInvitations, listMemberships,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
@@ -28,7 +29,7 @@ export default {
     const auth = createAuth(db, {
       secret: env.BETTER_AUTH_SECRET,
       baseURL: env.BETTER_AUTH_URL,
-      onUserCreated: (userId) => bootstrapMembership(db, userId),
+      onUserCreated: (userId, email) => bootstrapMembership(db, userId, email),
     });
 
     const app = createApp({
@@ -74,6 +75,11 @@ export default {
       subscribePlan: (input) => subscribeManual(db, input),
       listInvoices: (tenantIds) => listInvoices(db, tenantIds),
       payInvoice: (invoiceId, tenantIds) => payInvoiceManual(db, invoiceId, tenantIds),
+      // Equipo: invitaciones de clientes y resellers.
+      listMemberships: (tenantIds) => listMemberships(db, tenantIds),
+      listInvitations: (tenantIds) => listInvitations(db, tenantIds),
+      inviteCustomer: (sellerTenantId, email) => createInvitation(db, { tenantId: sellerTenantId, role: "customer", email }),
+      inviteReseller: (parentTenantId, name, email) => createResellerInvitation(db, { parentTenantId, name, email }),
       seedDemo: () => seedDemo(db),
       getSessionActor: async (r) => {
         const s = await auth.api.getSession({ headers: r.headers });

@@ -100,6 +100,17 @@ export const memberships = pgTable("memberships", {
   createdAt: createdAt(),
 });
 
+// Invitaciones: un owner/reseller invita por email; al registrarse con ese email,
+// el bootstrap une al usuario a `tenantId` con `role` (en vez de crear owner nuevo).
+export const invitations = pgTable("invitations", {
+  id: id(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  role: memberRole("role").notNull(),
+  email: text("email").notNull(),
+  used: boolean("used").notNull().default(false),
+  createdAt: createdAt(),
+});
+
 export const brands = pgTable("brands", {
   tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
   panelDomain: text("panel_domain").unique(),

@@ -172,10 +172,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   entitlements por tipo) → **Contratar** (`subscribeManual`: suscripción+factura) →
   `/panel/invoices` → **Marcar pagada** (`payInvoiceManual`: activa + provisiona un
   Recurso `db:*` por entitlement). Gateway **manual** (día 1). Enlaces desde el Inicio.
+- ✅ **Equipo / invitaciones**: `/panel/team` (owner/reseller) invita **clientes**
+  (se unen a tu tenant) o **resellers** (crea sub-tenant hijo + rol reseller_admin).
+  Tabla `invitations` (por email); `bootstrapMembership(userId, email)` honra la
+  invitación pendiente al registrarse (si no, crea owner). Enlace desde el Inicio.
 - ⏭️ MercadoPago (alta con redirect + **webhook**) cuando haya credenciales;
-  invitaciones de clientes/resellers; white-label por tenant; OAuth + verificación
-  de email; submódulos "pronto"; métricas; hardening (CSRF/rate-limit/cifrado);
-  alta sobre Nodos reales con `subscribeAndProvision` completo.
+  **white-label por tenant** (tabla `brands`); OAuth + verificación de email;
+  submódulos "pronto"; métricas; hardening (CSRF/rate-limit/cifrado); alta sobre
+  Nodos reales con `subscribeAndProvision` completo.
 
 Decisiones clave cerradas: D-009 (portabilidad/Postgres-first), D-010 (pasarela
 agnóstica: `manual` + MercadoPago), D-011 (Paneli=producto, Bezenti=tenant owner).

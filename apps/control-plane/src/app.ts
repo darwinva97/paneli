@@ -18,7 +18,7 @@ import type { Actor } from "./context";
 import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
-  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, layout,
+  vpsIndexView, vpsContextView, infraView, plansView, invoicesView, teamView, layout,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -142,6 +142,11 @@ export interface AppDeps {
   subscribePlan?: (input: { sellerTenantId: string; customerId: string; planId: string }) => Promise<{ subscriptionId: string; invoiceId: string }>;
   listInvoices?: (tenantIds: string[]) => Promise<InvoiceView[]>;
   payInvoice?: (invoiceId: string, tenantIds: string[]) => Promise<boolean>;
+  // ── Equipo: invitaciones de clientes y resellers ──
+  listMemberships?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string }[]>;
+  listInvitations?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string; used: boolean }[]>;
+  inviteCustomer?: (sellerTenantId: string, email: string) => Promise<string>;
+  inviteReseller?: (parentTenantId: string, name: string, email: string) => Promise<string>;
 }
 
 const EMPTY_AGENT: AgentContext = { agentUrl: "", agentToken: "" };
@@ -1077,6 +1082,50 @@ export function createApp(deps: AppDeps) {
       }
     }
     return c.redirect("/panel/invoices");
+  });
+
+  // ── Equipo: invitaciones de clientes y resellers (owner/reseller) ───────────
+  app.get("/panel/team", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const scope = (await deps.getTree()).subtree(actor.tenantId);
+    const members = deps.listMemberships ? await deps.listMemberships(scope).catch(() => []) : [];
+    const invites = deps.listInvitations ? await deps.listInvitations(scope).catch(() => []) : [];
+    const msg = c.req.query("msg");
+    return c.html(teamView({ brandName: brand(), locale: localeOf(c), members, invites, ...(msg ? { message: msg } : {}) }));
+  });
+
+  app.post("/panel/team/invite-customer", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const email = String((await c.req.parseBody())["email"] ?? "").trim();
+    if (deps.inviteCustomer && email) {
+      try {
+        await deps.inviteCustomer(actor.tenantId, email);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/team?msg=${encodeURIComponent(`Invitación creada para ${email}`)}`);
+  });
+
+  app.post("/panel/team/invite-reseller", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const f = await c.req.parseBody();
+    const name = String(f["name"] ?? "").trim();
+    const email = String(f["email"] ?? "").trim();
+    if (deps.inviteReseller && name && email) {
+      try {
+        await deps.inviteReseller(actor.tenantId, name, email);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/team?msg=${encodeURIComponent(`Reseller invitado: ${email}`)}`);
   });
 
   return app;

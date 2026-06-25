@@ -153,7 +153,7 @@ ${modCard(t(lc, "nav.vps"), d.counts.vps, "/panel/vps")}
 <table><thead><tr><th>Tenant</th></tr></thead><tbody>${tenantRows}</tbody></table></div>
 <div class="card"><h2>${t(lc, "home.subs")} (${d.subscriptions.length})</h2>
 <table><thead><tr><th>${t(lc, "home.subs")}</th><th>Tenant</th></tr></thead><tbody>${subRows}</tbody></table>
-<p style="margin-top:10px"><a class="qbtn" href="/panel/plans">Planes →</a> <a class="qbtn" href="/panel/invoices">Facturas →</a> <a class="qbtn" href="/panel/infra">Infraestructura →</a></p></div>`
+<p style="margin-top:10px"><a class="qbtn" href="/panel/team">Equipo →</a> <a class="qbtn" href="/panel/plans">Planes →</a> <a class="qbtn" href="/panel/invoices">Facturas →</a> <a class="qbtn" href="/panel/infra">Infraestructura →</a></p></div>`
     : "";
 
   const body = `${topnav("home", lc)}
@@ -868,4 +868,52 @@ export function invoicesView(d: {
 <div class="card"><h2>Facturas (${d.invoices.length})</h2>
 <table><thead><tr><th>Factura</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   return layout("Facturas", d.brandName, body, lc);
+}
+
+// ── Equipo: invitaciones de clientes y resellers (owner/reseller) ──────────────
+
+export function teamView(d: {
+  brandName: string;
+  locale?: Locale;
+  members: { email: string; role: string; tenantId: string }[];
+  invites: { email: string; role: string; tenantId: string; used: boolean }[];
+  message?: string;
+}): string {
+  const lc = d.locale ?? "es";
+  const roleLbl = (r: string) =>
+    r === "owner_admin" ? "Owner" : r === "reseller_admin" ? "Reseller" : r === "customer" ? "Cliente" : r;
+  const memberRows = d.members.length
+    ? d.members
+        .map(
+          (m) =>
+            `<tr><td><code>${esc(m.email)}</code></td><td>${esc(roleLbl(m.role))}</td><td><code>${esc(m.tenantId.slice(0, 8))}…</code></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Solo tú por ahora.</td></tr>`;
+  const pending = d.invites.filter((i) => !i.used);
+  const inviteRows = pending.length
+    ? pending
+        .map((i) => `<tr><td><code>${esc(i.email)}</code></td><td>${esc(roleLbl(i.role))}</td><td class="muted">pendiente</td></tr>`)
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin invitaciones pendientes.</td></tr>`;
+  const msg = d.message ? `<p class="muted">${esc(d.message)}</p>` : "";
+  const body = `${topnav("", lc)}
+<p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Equipo</b></p>
+<h1>Equipo</h1>
+<p class="muted">Invita clientes (se unen a tu tenant) o resellers (con su propio sub-tenant de marca blanca). Al registrarse con el email invitado, se unen automáticamente.</p>
+${msg}
+<div class="card"><h2>Miembros (${d.members.length})</h2>
+<table><thead><tr><th>Email</th><th>Rol</th><th>Tenant</th></tr></thead><tbody>${memberRows}</tbody></table></div>
+<div class="card"><h2>Invitaciones pendientes (${pending.length})</h2>
+<table><thead><tr><th>Email</th><th>Rol</th><th>Estado</th></tr></thead><tbody>${inviteRows}</tbody></table></div>
+<div class="card"><h2>Invitar cliente</h2>
+<form method="post" action="/panel/team/invite-customer">
+<label for="ic-email">Email del cliente</label><input id="ic-email" name="email" type="email" placeholder="cliente@correo.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Invitar cliente</button></div></form></div>
+<div class="card"><h2>Invitar reseller</h2>
+<form method="post" action="/panel/team/invite-reseller">
+<label for="ir-name">Nombre del reseller</label><input id="ir-name" name="name" type="text" placeholder="Hosting de Ana" style="width:320px" required>
+<label for="ir-email">Email del reseller</label><input id="ir-email" name="email" type="email" placeholder="ana@correo.com" style="width:320px" required>
+<div style="margin-top:12px"><button>Invitar reseller</button></div></form></div>`;
+  return layout("Equipo", d.brandName, body, lc);
 }

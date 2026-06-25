@@ -9,7 +9,7 @@ import type {
 } from "@paneli/core";
 import type { Db } from "./client";
 import {
-  subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements,
+  subscriptions, tenants, users, memberships, invitations, plans, planEntitlements, subscriptionEntitlements,
   invoices, payments, resources, nodes, nodeCapabilities, resourceItems,
 } from "./schema";
 
@@ -25,13 +25,76 @@ export async function membershipForUser(db: Db, userId: string): Promise<{ tenan
   return m ?? null;
 }
 
-/** Bootstrap al registrarse: cada usuario nuevo obtiene su propio tenant owner
- *  y es su owner_admin (modelo SaaS: te registras → tienes tu propio panel/org).
- *  Resellers/clientes dentro de ese org se crean luego por invitación. */
-export async function bootstrapMembership(db: Db, userId: string): Promise<void> {
+/** Bootstrap al registrarse. Si hay una **invitación** pendiente para ese email,
+ *  el usuario se une al tenant invitado con el rol indicado (cliente/reseller). Si
+ *  no, obtiene su propio tenant owner (modelo SaaS: te registras → tu propio org). */
+export async function bootstrapMembership(db: Db, userId: string, email?: string): Promise<void> {
+  const e = (email ?? "").toLowerCase();
+  if (e) {
+    const [inv] = await db
+      .select()
+      .from(invitations)
+      .where(and(eq(invitations.email, e), eq(invitations.used, false)))
+      .limit(1);
+    if (inv) {
+      await db.insert(memberships).values({ tenantId: inv.tenantId, userId, role: inv.role });
+      await db.update(invitations).set({ used: true }).where(eq(invitations.id, inv.id));
+      return;
+    }
+  }
   const ownerId = crypto.randomUUID();
   await db.insert(tenants).values({ id: ownerId, parentId: null, kind: "owner", name: "Mi Hosting" });
   await db.insert(memberships).values({ tenantId: ownerId, userId, role: "owner_admin" });
+}
+
+// ── Equipo: invitaciones de clientes y resellers ──────────────────────────────
+
+/** Invita por email a unirse a un tenant con un rol (al registrarse, lo honra el
+ *  bootstrap). El email se normaliza a minúsculas. */
+export async function createInvitation(
+  db: Db,
+  input: { tenantId: string; role: string; email: string },
+): Promise<string> {
+  const [i] = await db
+    .insert(invitations)
+    .values({ tenantId: input.tenantId, role: input.role as "customer", email: input.email.toLowerCase() })
+    .returning({ id: invitations.id });
+  return i!.id;
+}
+
+/** Invita un reseller: crea su tenant hijo (marca blanca) + invitación reseller_admin. */
+export async function createResellerInvitation(
+  db: Db,
+  input: { parentTenantId: string; name: string; email: string },
+): Promise<string> {
+  const [child] = await db
+    .insert(tenants)
+    .values({ parentId: input.parentTenantId, kind: "reseller", name: input.name })
+    .returning({ id: tenants.id });
+  return createInvitation(db, { tenantId: child!.id, role: "reseller_admin", email: input.email });
+}
+
+export async function listInvitations(
+  db: Db,
+  tenantIds: string[],
+): Promise<{ email: string; role: string; tenantId: string; used: boolean }[]> {
+  if (tenantIds.length === 0) return [];
+  return db
+    .select({ email: invitations.email, role: invitations.role, tenantId: invitations.tenantId, used: invitations.used })
+    .from(invitations)
+    .where(inArray(invitations.tenantId, tenantIds));
+}
+
+export async function listMemberships(
+  db: Db,
+  tenantIds: string[],
+): Promise<{ email: string; role: string; tenantId: string }[]> {
+  if (tenantIds.length === 0) return [];
+  return db
+    .select({ email: users.email, role: memberships.role, tenantId: memberships.tenantId })
+    .from(memberships)
+    .innerJoin(users, eq(memberships.userId, users.id))
+    .where(inArray(memberships.tenantId, tenantIds));
 }
 
 /** Todos los tenants (id+parentId) para construir el TenantTree (scoping). */

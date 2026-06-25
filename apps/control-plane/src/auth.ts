@@ -11,8 +11,9 @@ import { users, session, account, verification, type Db } from "@paneli/db";
 export interface AuthOptions {
   secret: string;
   baseURL: string;
-  /** Hook tras crear un usuario (bootstrap de tenant/membresía). */
-  onUserCreated?: (userId: string) => Promise<void>;
+  /** Hook tras crear un usuario (bootstrap de tenant/membresía). Recibe el email
+   *  para poder honrar invitaciones pendientes. */
+  onUserCreated?: (userId: string, email: string) => Promise<void>;
 }
 
 /** Superficie mínima que usamos del instance de better-auth (evita filtrar tipos
@@ -42,7 +43,8 @@ export function createAuth(db: Db, opts: AuthOptions): AuthInstance {
       user: {
         create: {
           after: async (user) => {
-            if (opts.onUserCreated) await opts.onUserCreated(user.id);
+            const u = user as { id: string; email: string };
+            if (opts.onUserCreated) await opts.onUserCreated(u.id, u.email);
           },
         },
       },
