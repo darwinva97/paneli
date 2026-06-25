@@ -186,6 +186,30 @@ describe("panel — módulo Sitios web (vistas)", () => {
     expect(h).toContain("WordPress"); // nombre del catálogo
     expect(h).toContain('action="/panel/sites/r1/apps"');
   });
+
+  it("siteContextView con cuota: muestra used/limit y bloquea el formulario al límite", () => {
+    const acc = { id: "r1", label: "a", status: "active", externalRef: "a" };
+    const under = siteContextView({
+      brandName: "Paneli",
+      account: acc,
+      active: "sites",
+      sites: [{ id: "s1", domain: "a.com" }],
+      siteQuota: { used: 1, limit: 3 },
+    });
+    expect(under).toContain("Sitios (1/3)");
+    expect(under).toContain('action="/panel/sites/r1/sites"'); // formulario presente
+
+    const full = siteContextView({
+      brandName: "Paneli",
+      account: acc,
+      active: "sites",
+      sites: [{ id: "s1", domain: "a.com" }, { id: "s2", domain: "b.com" }, { id: "s3", domain: "c.com" }],
+      siteQuota: { used: 3, limit: 3 },
+    });
+    expect(full).toContain("Sitios (3/3)");
+    expect(full).toContain("límite de tu plan");
+    expect(full).not.toContain('action="/panel/sites/r1/sites"'); // formulario de crear bloqueado
+  });
 });
 
 describe("panel — módulo Emails (vistas)", () => {

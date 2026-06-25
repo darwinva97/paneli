@@ -3,14 +3,14 @@
  * (TenantTree.subtree) y el repo acota la query. El control plane consume esto
  * como su puerto `Repo` (compatibilidad estructural, sin acoplar db→control-plane).
  */
-import { inArray, eq, and } from "drizzle-orm";
+import { inArray, eq, and, count } from "drizzle-orm";
 import type {
   LoadedPlan, ServiceTypeKey, Limits, EffectiveEntitlements, ProvisionedResource,
 } from "@paneli/core";
 import type { Db } from "./client";
 import {
   subscriptions, tenants, users, memberships, plans, planEntitlements, subscriptionEntitlements,
-  invoices, resources, nodes,
+  invoices, resources, nodes, resourceItems,
 } from "./schema";
 
 // ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
@@ -195,6 +195,7 @@ export async function ensureSampleResource(
   serviceType: string,
   driver: string,
   refPrefix: string,
+  limits?: Record<string, number>,
 ): Promise<string> {
   const existing = await listResourcesOfType(db, [tenantId], serviceType);
   if (existing[0]) return existing[0].id;
@@ -215,6 +216,13 @@ export async function ensureSampleResource(
       .returning({ id: subscriptions.id });
     subId = newSub!.id;
   }
+  // Límites del plan de ejemplo (entitlements) → el panel los aplica como cuota.
+  if (limits) {
+    await db
+      .insert(subscriptionEntitlements)
+      .values({ subscriptionId: subId!, serviceType, effectiveLimits: limits })
+      .onConflictDoNothing();
+  }
   const [res] = await db
     .insert(resources)
     .values({ subscriptionId: subId!, serviceType, driver, status: "active", externalRef: `${refPrefix}-${tenantId}` })
@@ -223,9 +231,42 @@ export async function ensureSampleResource(
 }
 
 export const ensureSampleWebAccount = (db: Db, tenantId: string, userId: string) =>
-  ensureSampleResource(db, tenantId, userId, "web", "agent:web", "sample");
+  ensureSampleResource(db, tenantId, userId, "web", "agent:web", "sample", { sites: 3, databases: 2 });
 export const ensureSampleEmailAccount = (db: Db, tenantId: string, userId: string) =>
-  ensureSampleResource(db, tenantId, userId, "email", "agent:email", "mail");
+  ensureSampleResource(db, tenantId, userId, "email", "agent:email", "mail", { mailboxes: 5 });
+
+/** Cuota de una dimensión: límite del entitlement del Recurso (subscription) +
+ *  uso actual (items del tipo dado). `limit: null` = sin límite (ilimitado). */
+export async function itemQuota(
+  db: Db,
+  resourceId: string,
+  externalRef: string,
+  serviceType: string,
+  kind: string,
+  dimension: string,
+): Promise<{ used: number; limit: number | null }> {
+  const [ent] = await db
+    .select({ limits: subscriptionEntitlements.effectiveLimits })
+    .from(resources)
+    .innerJoin(
+      subscriptionEntitlements,
+      and(
+        eq(subscriptionEntitlements.subscriptionId, resources.subscriptionId),
+        eq(subscriptionEntitlements.serviceType, serviceType),
+      ),
+    )
+    .where(eq(resources.id, resourceId))
+    .limit(1);
+  const lim = ent ? (ent.limits as Record<string, number>)[dimension] : undefined;
+  const [c] = await db
+    .select({ n: count() })
+    .from(resourceItems)
+    .where(and(eq(resourceItems.resourceRef, externalRef), eq(resourceItems.kind, kind)));
+  return { used: Number(c?.n ?? 0), limit: typeof lim === "number" ? lim : null };
+}
+
+export const siteQuota = (db: Db, resourceId: string, externalRef: string) =>
+  itemQuota(db, resourceId, externalRef, "web", "site", "sites");
 
 export const listVpsResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "vps");
 export const getVpsResource = (db: Db, resourceId: string, tenantIds: string[]) =>

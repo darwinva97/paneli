@@ -235,6 +235,7 @@ export function siteContextView(d: {
   dnsRecords?: DnsRecord[];
   sslCertificates?: SslCertificate[];
   apps?: InstalledApp[];
+  siteQuota?: { used: number; limit: number | null };
 }): string {
   const side = WEB_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -244,7 +245,7 @@ export function siteContextView(d: {
 
   const content =
     d.active === "sites"
-      ? sitesPanel(d.account, d.sites)
+      ? sitesPanel(d.account, d.sites, d.siteQuota)
       : d.active === "apps"
       ? appsPanel(d.account, d.apps ?? [])
       : d.active === "databases"
@@ -265,7 +266,11 @@ export function siteContextView(d: {
   return layout(esc(d.account.label), d.brandName, body);
 }
 
-function sitesPanel(account: WebAccountView, sites: Website[]): string {
+function sitesPanel(
+  account: WebAccountView,
+  sites: Website[],
+  quota?: { used: number; limit: number | null },
+): string {
   const rows = sites.length
     ? sites
         .map(
@@ -275,12 +280,18 @@ function sitesPanel(account: WebAccountView, sites: Website[]): string {
         )
         .join("")
     : `<tr><td colspan="4" class="muted">Sin sitios. Crea el primero abajo.</td></tr>`;
-  return `<div class="card"><h2>Sitios (${sites.length})</h2>
-<table><thead><tr><th>Dominio</th><th>Tipo</th><th>SSL</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-<div class="card"><h2>Crear sitio</h2>
+  const hasLimit = !!(quota && quota.limit !== null);
+  const counter = hasLimit ? `${quota!.used}/${quota!.limit}` : String(sites.length);
+  const atLimit = !!(quota && quota.limit !== null && quota.used >= quota.limit);
+  const createCard = atLimit
+    ? `<div class="card"><h2>Crear sitio</h2><p class="muted">Has alcanzado el límite de tu plan (${quota!.limit} sitios). Mejora el plan para crear más.</p></div>`
+    : `<div class="card"><h2>Crear sitio</h2>
 <form method="post" action="/panel/sites/${account.id}/sites">
-<label>Dominio</label><input name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
+<label for="site-dom">Dominio</label><input id="site-dom" name="domain" type="text" placeholder="ejemplo.com" style="width:320px" required>
 <div style="margin-top:12px"><button>Crear sitio</button></div></form></div>`;
+  return `<div class="card"><h2>Sitios (${counter})</h2>
+<table><thead><tr><th>Dominio</th><th>Tipo</th><th>SSL</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+${createCard}`;
 }
 
 function databasesPanel(account: WebAccountView, dbs: Database[], phpMyAdminUrl: string): string {

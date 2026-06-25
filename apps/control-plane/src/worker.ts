@@ -6,7 +6,7 @@
 import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
   ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
-  dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps,
+  dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota,
 } from "@paneli/db";
 import { TenantTree } from "@paneli/core";
 import { agentWebManagement, agentEmailManagement } from "@paneli/drivers";
@@ -39,6 +39,7 @@ export default {
       // isolates); con Nodo → agente real.
       resolveManager: (account) => (account.agent ? agentWebManagement() : dbWebManagement(db)),
       ensureSampleWebAccount: (tenantId, userId) => ensureSampleWebAccount(db, tenantId, userId),
+      siteQuota: (resourceId, externalRef) => siteQuota(db, resourceId, externalRef),
       resolveEmailManager: (account) => (account.agent ? agentEmailManagement() : dbEmailManagement(db)),
       ensureSampleEmailAccount: (tenantId, userId) => ensureSampleEmailAccount(db, tenantId, userId),
       // Dominios: el registro real necesita un registrador → de momento solo db:domain.

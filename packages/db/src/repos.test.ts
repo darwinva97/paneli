@@ -14,6 +14,7 @@ import {
   subscriptionsRepo, listTenants, loadPlanWithEntitlements, createSubscription,
   saveSubscriptionEntitlements, createInvoice, setSubscriptionStatus, createResources,
   listWebResources, getWebResource, ensureSampleWebAccount, registerDomain, listDomainResources,
+  itemQuota,
 } from "./repos";
 
 const url = process.env["DATABASE_URL"];
@@ -187,5 +188,16 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
 
     expect((await listDomainResources(db, [A.tenant])).some((d) => d.label === "miweb.com")).toBe(true);
     expect(await listDomainResources(db, [other])).toEqual([]);
+  });
+
+  it("itemQuota lee el límite del entitlement web y el uso de sitios", async () => {
+    const [r] = await db
+      .select({ id: resources.id, ref: resources.externalRef })
+      .from(resources)
+      .where(eq(resources.serviceType, "web"))
+      .limit(1);
+    const q = await itemQuota(db, r!.id, r!.ref ?? "", "web", "site", "sites");
+    expect(q.limit).toBe(10); // del planEntitlement del alta {sites:10}
+    expect(q.used).toBe(0); // sin items kind=site para ese recurso
   });
 });

@@ -18,6 +18,7 @@ function makeApp(
   sites: Record<string, Website[]>,
   dbs: Record<string, Database[]> = {},
   ftp: Record<string, FtpAccount[]> = {},
+  quota?: { used: number; limit: number | null },
 ) {
   const dnsStore: Record<string, DnsRecord[]> = {};
   const sslStore: Record<string, SslCertificate[]> = {};
@@ -134,6 +135,7 @@ function makeApp(
     getSessionActor: async () => ({ userId: "u", tenantId: "owner", role: "owner_admin" }),
     repo,
     resolveManager: () => mgr,
+    siteQuota: async () => quota ?? { used: 0, limit: null },
   });
 }
 
@@ -169,6 +171,16 @@ describe("control-plane / módulo Sitios web — Sitios (rutas)", () => {
     const res = await makeApp(store).request("/panel/sites/r1/sites/s1/delete", form(""));
     expect(res.status).toBe(302);
     expect(store["acct"]).toEqual([]);
+  });
+
+  it("crear sitio respeta la cuota del plan (no crea al alcanzar el límite)", async () => {
+    const store: Record<string, Website[]> = { acct: [{ id: "s1", domain: "a.com" }] };
+    const res = await makeApp(store, {}, {}, { used: 1, limit: 1 }).request(
+      "/panel/sites/r1/sites",
+      form("domain=nuevo.com"),
+    );
+    expect(res.status).toBe(302);
+    expect(store["acct"]).toHaveLength(1); // bloqueado por cuota: no creó
   });
 
   it("recurso fuera de alcance / inexistente → 404", async () => {

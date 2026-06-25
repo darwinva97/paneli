@@ -73,6 +73,8 @@ export interface AppDeps {
   resolveManager?: (account: WebAccountCtx) => ManagementDriver;
   /** Crea (idempotente) una cuenta de hosting de ejemplo bajo el tenant. */
   ensureSampleWebAccount?: (tenantId: string, userId: string) => Promise<string>;
+  /** Cuota de sitios (uso/límite) de una cuenta web, según su entitlement. */
+  siteQuota?: (resourceId: string, externalRef: string) => Promise<{ used: number; limit: number | null }>;
   /** Elige el EmailManager de un servicio de correo (agente real si tiene Nodo). */
   resolveEmailManager?: (account: WebAccountCtx) => EmailManager;
   /** Crea (idempotente) un servicio de correo de ejemplo bajo el tenant. */
@@ -234,8 +236,12 @@ export function createApp(deps: AppDeps) {
     let dnsRecords: DnsRecord[] = [];
     let sslCertificates: SslCertificate[] = [];
     let apps: InstalledApp[] = [];
+    let siteQuota: { used: number; limit: number | null } | undefined;
     try {
-      if (active === "sites" && mgr?.sites) sites = await mgr.sites.listSites(ctx, account.externalRef);
+      if (active === "sites" && mgr?.sites) {
+        sites = await mgr.sites.listSites(ctx, account.externalRef);
+        if (deps.siteQuota) siteQuota = await deps.siteQuota(account.id, account.externalRef);
+      }
       if (active === "apps" && mgr?.apps) apps = await mgr.apps.listInstalled(ctx, account.externalRef);
       if (active === "databases" && mgr?.databases) {
         databases = await mgr.databases.listDatabases(ctx, account.externalRef);
@@ -254,6 +260,7 @@ export function createApp(deps: AppDeps) {
       siteContextView({
         brandName: brand(), account, active, sites, databases, phpMyAdminUrl,
         ftpAccounts, fileManagerUrl, dnsRecords, sslCertificates, apps,
+        ...(siteQuota ? { siteQuota } : {}),
       }),
     );
   });
@@ -266,10 +273,22 @@ export function createApp(deps: AppDeps) {
     const ops = deps.resolveManager?.(account)?.sites;
     const domain = String((await c.req.parseBody())["domain"] ?? "").trim();
     if (ops && domain) {
-      try {
-        await ops.createSite(account.agent ?? EMPTY_AGENT, account.externalRef, { domain });
-      } catch {
-        // error del agente → se refleja al recargar (sin sitio nuevo)
+      // Cuota del plan: no crear si se alcanzó el límite de sitios.
+      let blocked = false;
+      if (deps.siteQuota) {
+        try {
+          const q = await deps.siteQuota(account.id, account.externalRef);
+          blocked = q.limit !== null && q.used >= q.limit;
+        } catch {
+          // sin cuota → no bloquea
+        }
+      }
+      if (!blocked) {
+        try {
+          await ops.createSite(account.agent ?? EMPTY_AGENT, account.externalRef, { domain });
+        } catch {
+          // error del agente → se refleja al recargar (sin sitio nuevo)
+        }
       }
     }
     return c.redirect(`/panel/sites/${account.id}`);
