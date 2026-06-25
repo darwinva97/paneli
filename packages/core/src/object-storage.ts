@@ -82,5 +82,7 @@ export function formatBytes(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   const n = bytes / Math.pow(1024, i);
-  return `${n >= 10 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+  // Enteros sin ".0"; bytes siempre redondeados; resto con 1 decimal.
+  const s = i === 0 ? String(Math.round(n)) : Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return `${s} ${units[i]}`;
 }
