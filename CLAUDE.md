@@ -177,7 +177,10 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   VERIFICADO EN VIVO. Pendiente: rotar clave + uso real (sizeBytes/objects).
 - ✅ **Inicio** (dashboard con conteos por módulo + accesos rápidos) · **UX/i18n
   (es/en) + a11y** (selector de idioma en footer, landmarks, focus, responsive) ·
-  **Cuotas** (entitlements del plan aplicados: crear sitio respeta el límite).
+  **Cuotas** (entitlements del plan aplicados en TODOS los módulos: sitios, **bases,
+  buzones y buckets** muestran "usado/límite" y bloquean el alta al tope; dep genérico
+  `itemQuota`, helpers `quotaOf`/`quotaBlocked`. VERIFICADO EN VIVO. Falta: disco/BW
+  por métricas reales, y dominios/forwarders/alias si se quieren limitar).
 - ✅ **Infraestructura — Nodos (`docs/12`)**: vista owner/reseller para registrar
   Nodos (agentUrl+token+capacidades), **ping** (health-check), borrar y **atachar a
   un Recurso** → activa el path `agent:*` real. **Puente a producción**: registrar el
