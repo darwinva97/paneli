@@ -198,6 +198,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   (ruta servida scoped) y **aprueba** (`reviewPaymentProof`→`payInvoiceManual`: paga
   + aprovisiona) o **rechaza**. **VERIFICADO EN VIVO** (PNG round-trip por R2 +
   aprobar provisiona). El binding R2 degrada con gracia si falta.
+  + **Datos bancarios por tenant** (`payment_instructions`): el admin edita "a qué
+  cuenta transferir" en `/panel/invoices`; el cliente los ve al pagar. + **Aviso del
+  resultado**: in-app (rechazado → la factura ofrece **Reintentar**); y **email** vía
+  `notifyProofResult`→adapter **Resend** en el worker (`sendMail`, **creds-gated**:
+  no-op sin `RESEND_API_KEY`+`MAIL_FROM`). VERIFICADO EN VIVO (rechazo no aprovisiona
+  + reintento aprueba y provisiona; cliente real por invitación ve el intro y NO el
+  editor admin). **Para activar emails reales:** añadir `RESEND_API_KEY` + `MAIL_FROM`
+  como secrets del Worker.
 - ✅ **Equipo / invitaciones**: `/panel/team` (owner/reseller) invita **clientes**
   (se unen a tu tenant) o **resellers** (crea sub-tenant hijo + rol reseller_admin).
   Tabla `invitations` (por email); `bootstrapMembership(userId, email)` honra la
