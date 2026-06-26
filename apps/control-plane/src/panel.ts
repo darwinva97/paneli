@@ -11,6 +11,7 @@ import {
   type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
   type VpsInstance, type VpsBackup, type FirewallRule, type SshKey,
   type Bucket, type StorageInfo, type AccessKey, type NewAccessKey,
+  type CapacityRow, type CapacityAssumptions, type WorkloadProfile,
 } from "@paneli/core";
 import { t, type Locale } from "./i18n";
 
@@ -1088,6 +1089,9 @@ export function infraView(d: {
 <h1>Infraestructura — Nodos</h1>
 <p class="muted">Registra servidores con el agente para aprovisionar de verdad. Cada nodo expone su <code>agentUrl</code> + token; las capacidades dicen qué tipos de servicio puede atender.</p>
 ${msg}
+<div class="card" style="border-color:#bfdbfe;background:#eff6ff"><h2>📊 ¿Qué VPS comprar?</h2>
+<p class="muted">Compara precios de Hetzner, Contabo, DigitalOcean y más, y mira <b>cuántos clientes (WordPress/Laravel/…) entra cada plan</b> y el <b>costo por cliente</b>.</p>
+<p><a class="qbtn" href="/panel/capacity">Ver catálogo de proveedores y capacidad →</a></p></div>
 <div class="card"><h2>Nodos (${d.nodes.length})</h2>
 <table><thead><tr><th>Nodo</th><th>Región</th><th>Capacidades</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
 ${attachCard}
@@ -1106,6 +1110,58 @@ ${attachCard}
 </div>
 <div style="margin-top:12px"><button>Registrar nodo</button></div></form></div>`;
   return layout("Infraestructura", d.brandName, body, lc);
+}
+
+// ── Catálogo de proveedores VPS + planificador de capacidad (owner/reseller) ───
+
+export function capacityView(d: {
+  brandName: string;
+  locale?: Locale;
+  rows: CapacityRow[];
+  assumptions: CapacityAssumptions;
+  profiles: WorkloadProfile[];
+  asOf: string;
+}): string {
+  const lc = d.locale ?? "es";
+  const a = d.assumptions;
+  const gb = (mb: number) => Math.round((mb / 1024) * 10) / 10;
+  const bnLabel = (b: string) => (b === "ram" ? "RAM" : b === "disk" ? "disco" : "CPU");
+  const profHead = d.profiles
+    .map((p) => `<th title="${esc(p.label)}: ${p.ramMb} MB RAM, ${p.diskGb} GB, CPU×${p.cpuWeight}">${esc(p.label)}</th>`)
+    .join("");
+  const rows = d.rows
+    .map((r) => {
+      const cells = r.perProfile.map((pp) => `<td title="límite: ${bnLabel(pp.bottleneck)}">${pp.clients}</td>`).join("");
+      const note = r.plan.note ? `<br><span class="soon">${esc(r.plan.note)}</span>` : "";
+      return (
+        `<tr><td><b>${esc(r.plan.provider)}</b><br><span class="muted">${esc(r.plan.plan)}</span>${note}</td>` +
+        `<td>${r.plan.vcpu}</td><td>${gb(r.plan.ramMb)} GB</td><td>${r.plan.diskGb} GB</td>` +
+        `<td><b>${r.plan.priceMonthly} ${esc(r.plan.currency)}</b><br><span class="muted">${esc(r.plan.traffic ?? "")}</span></td>` +
+        cells +
+        `<td><b>${r.costPerClient} ${esc(r.plan.currency)}</b></td></tr>`
+      );
+    })
+    .join("");
+  const legend = d.profiles
+    .map((p) => `<b>${esc(p.label)}</b>: ${p.ramMb} MB · ${p.diskGb} GB · CPU×${p.cpuWeight}`)
+    .join(" — ");
+  const num = (id: string, name: string, val: number, hint: string) =>
+    `<label for="${id}" style="display:inline;margin-right:6px">${hint}</label><input id="${id}" name="${name}" type="number" value="${val}" style="width:90px;margin-right:16px">`;
+  const body = `${topnav("capacity", lc, true)}
+<p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <a href="/panel/infra">Infraestructura</a> › <b>Capacidad y precios</b></p>
+<h1>Proveedores VPS — precios y capacidad</h1>
+<p class="muted">Precios de <b>referencia</b> (aprox. ${esc(d.asOf)}); varían por región/impuestos/promos — confírmalos antes de comprar. La capacidad depende de los supuestos de abajo.</p>
+<div class="card"><h2>Supuestos</h2>
+<form method="get" action="/panel/capacity">
+${num("cap-ram", "ram", a.ramReserveMb, "Reserva RAM (MB)")}
+${num("cap-disk", "disk", a.diskReserveGb, "Reserva disco (GB)")}
+${num("cap-cpc", "cpc", a.clientsPerVcpu, "Clientes por vCPU")}
+<button>Recalcular</button></form>
+<p class="muted" style="margin-top:10px">Recursos por cliente — ${legend}.</p></div>
+<div class="card"><h2>Catálogo (${d.rows.length} planes)</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>Proveedor / plan</th><th>vCPU</th><th>RAM</th><th>Disco</th><th>Precio/mes</th>${profHead}<th>Costo/cliente (WP)</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="muted" style="margin-top:10px">Cada número = clientes de ese tipo que entran (pasa el cursor para ver el límite: RAM/disco/CPU). "Costo/cliente" = precio ÷ WordPress que entran. Ajusta los supuestos arriba y recalcula.</p></div>`;
+  return layout("Capacidad y precios", d.brandName, body, lc);
 }
 
 // ── Comercial: planes y facturas (owner/reseller) ──────────────────────────────

@@ -162,6 +162,21 @@ con gracia si falta (no rompe el resto del Worker).
 **Consecuencia:** Cobro real desde el día 1 sin pasarela, con prueba auditable. El
 `BlobPort` queda dogfooded; mover el storage a otro backend = otro adaptador.
 
+## D-016 — Catálogo de precios de proveedores + planificador de capacidad
+**Contexto:** Al dar de alta infraestructura (VPS/proveedor) el reseller necesita
+comparar precios reales (Hetzner, Contabo, DigitalOcean…) y saber **cuántos clientes
+entran por plan** y el **costo por cliente**.
+**Decisión:** `core/capacity.ts` (PURO): `PROVIDER_CATALOG` (planes de referencia con
+specs + precio + `CATALOG_AS_OF`), `WorkloadProfile`/`DEFAULT_PROFILES` (recursos por
+sitio: WordPress/WooCommerce/Laravel/estático/"10 GB") y `estimateCapacity` =
+`min(porRAM, porDisco, porCPU)` con `CapacityAssumptions` ajustables (reserva de
+SO/panel + densidad clientes/vCPU). `pricePerClient` = precio ÷ clientes. La página
+`/panel/capacity` (admin, enlazada desde Infra) muestra la tabla y recalcula por
+querystring. **Precios = REFERENCIA** (cambian/varían por región/impuestos): se marca
+en la UI; afinarlos/persistirlos por tenant es un slice posterior.
+**Consecuencia:** Decisión de compra basada en datos (costo/cliente). El modelo es
+determinista y testeado; el catálogo es data editable sin tocar el core.
+
 ---
 
 ### Decisiones pendientes (por resolver)

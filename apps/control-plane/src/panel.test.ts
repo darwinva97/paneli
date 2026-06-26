@@ -3,9 +3,9 @@ import {
   loginView, dashboardView, roleLabel, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
   vpsIndexView, vpsContextView, storageIndexView, storageContextView,
-  infraView, plansView, invoicesView, teamView, brandView,
+  infraView, capacityView, plansView, invoicesView, teamView, brandView,
 } from "./panel";
-import { defaultStorageInfo } from "@paneli/core";
+import { defaultStorageInfo, buildCapacityTable, DEFAULT_ASSUMPTIONS, DEFAULT_PROFILES, CATALOG_AS_OF } from "@paneli/core";
 
 const VPS_INST = {
   hostname: "srv-1",
@@ -294,6 +294,26 @@ describe("panel — módulo Dominios (vistas)", () => {
     });
     expect(h).toContain("Registros DNS (1)");
     expect(h).toContain('action="/panel/domains/d1/dns"');
+  });
+});
+
+describe("panel — capacidad y precios (vista)", () => {
+  it("capacityView muestra el catálogo, los supuestos y el aviso de referencia", () => {
+    const rows = buildCapacityTable(DEFAULT_ASSUMPTIONS);
+    const h = capacityView({
+      brandName: "Paneli",
+      rows,
+      assumptions: DEFAULT_ASSUMPTIONS,
+      profiles: DEFAULT_PROFILES,
+      asOf: CATALOG_AS_OF,
+    });
+    expect(h).toContain("Hetzner");
+    expect(h).toContain("Contabo");
+    expect(h).toContain("WordPress"); // cabecera de perfil
+    expect(h).toContain("Costo/cliente");
+    expect(h).toContain("referencia"); // disclaimer
+    expect(h).toContain('action="/panel/capacity"'); // form de supuestos
+    expect(h).toContain('value="8"'); // clientsPerVcpu por defecto
   });
 });
 

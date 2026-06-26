@@ -13,6 +13,7 @@ import {
   type DomainManager, type ContactProfile, type VpsManager, type VpsInstance,
   type VpsBackup, type FirewallRule, type SshKey, defaultVpsInstance,
   type ObjectStorageManager, type Bucket, type StorageInfo, type AccessKey, type NewAccessKey, defaultStorageInfo,
+  buildCapacityTable, normalizeAssumptions, DEFAULT_PROFILES, CATALOG_AS_OF,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import { resolveLocale, type Locale } from "./i18n";
@@ -21,7 +22,7 @@ import {
   loginView, dashboardView, sitesIndexView, siteContextView,
   emailsIndexView, emailContextView, domainsIndexView, domainContextView,
   vpsIndexView, vpsContextView, storageIndexView, storageContextView,
-  infraView, plansView, invoicesView, teamView, brandView, layout, esc,
+  infraView, capacityView, plansView, invoicesView, teamView, brandView, layout, esc,
 } from "./panel";
 
 export interface SubscriptionRow {
@@ -1351,6 +1352,24 @@ export function createApp(deps: AppDeps) {
     const msg = c.req.query("msg");
     return c.html(
       infraView({ brandName: brand(c), locale: localeOf(c), nodes, attachables, ...(msg ? { message: msg } : {}) }),
+    );
+  });
+
+  // Catálogo de proveedores VPS + planificador de capacidad (precios + clientes/plan).
+  app.get("/panel/capacity", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const q = c.req.query();
+    // Number(undefined) = NaN → normalizeAssumptions cae al valor por defecto.
+    const assumptions = normalizeAssumptions({
+      ramReserveMb: Number(q["ram"]),
+      diskReserveGb: Number(q["disk"]),
+      clientsPerVcpu: Number(q["cpc"]),
+    });
+    const rows = buildCapacityTable(assumptions);
+    return c.html(
+      capacityView({ brandName: brand(c), locale: localeOf(c), rows, assumptions, profiles: DEFAULT_PROFILES, asOf: CATALOG_AS_OF }),
     );
   });
 

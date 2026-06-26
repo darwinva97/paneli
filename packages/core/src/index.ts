@@ -8,6 +8,7 @@ export * from "./email";
 export * from "./domains";
 export * from "./vps";
 export * from "./object-storage";
+export * from "./capacity";
 export * from "./placement";
 export * from "./tenancy";
 export * from "./subscription";
