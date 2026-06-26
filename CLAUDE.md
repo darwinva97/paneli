@@ -190,6 +190,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   entitlements por tipo) → **Contratar** (`subscribeManual`: suscripción+factura) →
   `/panel/invoices` → **Marcar pagada** (`payInvoiceManual`: activa + provisiona un
   Recurso `db:*` por entitlement). Gateway **manual** (día 1). Enlaces desde el Inicio.
+- ✅ **Transferencia bancaria con comprobante + revisión (D-015)**: `/panel/invoices`
+  es **role-aware** — el **cliente** ve SUS facturas y sube una **foto/PDF** del
+  comprobante (multipart, valida tipo + ≤8 MB; archivo en **R2** vía `BlobPort`,
+  binding `BLOB`→`paneli-proofs`); queda **`pending`** (tabla `payment_proofs`, la
+  factura sigue `open`). El **admin** ve la **cola de revisión**, abre el archivo
+  (ruta servida scoped) y **aprueba** (`reviewPaymentProof`→`payInvoiceManual`: paga
+  + aprovisiona) o **rechaza**. **VERIFICADO EN VIVO** (PNG round-trip por R2 +
+  aprobar provisiona). El binding R2 degrada con gracia si falta.
 - ✅ **Equipo / invitaciones**: `/panel/team` (owner/reseller) invita **clientes**
   (se unen a tu tenant) o **resellers** (crea sub-tenant hijo + rol reseller_admin).
   Tabla `invitations` (por email); `bootstrapMembership(userId, email)` honra la
