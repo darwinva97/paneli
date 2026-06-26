@@ -170,7 +170,11 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   y dashboard. **Ultra liviano: el panel solo gestiona metadatos; los objetos los
   mueve el cliente con su propia herramienta S3** (no proxiamos bytes). **VERIFICADO
   EN VIVO. 5 módulos raíz del panel completos.** Bases MySQL/Postgres pospuestas (el
-  Tipo ya existe en el catálogo). Pendiente: access keys S3 (cifradas) + uso real.
+  Tipo ya existe en el catálogo).
+  + **Access keys S3 (D-013)**: `AccessKeyOps` (crear/listar/revocar); el secreto se
+  muestra **una sola vez** y se guarda **cifrado en reposo** (`dbObjectStorage(db,
+  {encrypt})` ← `encryptSecret`/`SECRETS_KEY`, mismo patrón que el token de agente).
+  VERIFICADO EN VIVO. Pendiente: rotar clave + uso real (sizeBytes/objects).
 - ✅ **Inicio** (dashboard con conteos por módulo + accesos rápidos) · **UX/i18n
   (es/en) + a11y** (selector de idioma en footer, landmarks, focus, responsive) ·
   **Cuotas** (entitlements del plan aplicados: crear sitio respeta el límite).
