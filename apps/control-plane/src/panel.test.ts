@@ -580,6 +580,32 @@ describe("panel — Comercial (vistas)", () => {
     expect(h).toContain('action="/panel/proofs/pr1/reject"');
   });
 
+  it("invoicesView (admin) tiene el formulario de datos bancarios con su valor", () => {
+    const h = invoicesView({
+      brandName: "Paneli",
+      role: "owner_admin",
+      invoices: [],
+      paymentInstructions: "BCP 123-456 · Titular: Mi SAC",
+    });
+    expect(h).toContain("Datos para transferencias");
+    expect(h).toContain('action="/panel/invoices/instructions"');
+    expect(h).toContain("BCP 123-456 · Titular: Mi SAC");
+  });
+
+  it("invoicesView (cliente) muestra los datos bancarios y, si fue rechazado, ofrece reintentar", () => {
+    const h = invoicesView({
+      brandName: "Paneli",
+      role: "customer",
+      invoices: [{ id: "inv12345", amount: 49, currency: "PEN", status: "open", subscriptionId: "s1" }],
+      rejectedInvoiceIds: ["inv12345"],
+      paymentInstructions: "BCP 123-456",
+    });
+    expect(h).toContain("Datos para la transferencia");
+    expect(h).toContain("BCP 123-456");
+    expect(h).toContain("Reintentar transferencia");
+    expect(h).toContain("rechazado");
+  });
+
   it("teamView muestra miembros, invitaciones pendientes y formularios", () => {
     const h = teamView({
       brandName: "Paneli",

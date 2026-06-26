@@ -10,7 +10,7 @@ import type {
 import type { Db } from "./client";
 import {
   subscriptions, tenants, users, memberships, invitations, brands, plans, planEntitlements, subscriptionEntitlements,
-  invoices, payments, resources, nodes, nodeCapabilities, resourceItems, paymentProofs,
+  invoices, payments, resources, nodes, nodeCapabilities, resourceItems, paymentProofs, paymentInstructions,
 } from "./schema";
 
 // ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
@@ -745,6 +745,50 @@ export async function reviewPaymentProof(
     .set({ status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date(), reviewedBy: reviewerId ?? null })
     .where(eq(paymentProofs.id, proofId));
   return decision === "approve" ? payInvoiceManual(db, p.invoiceId, tenantIds) : true;
+}
+
+/** Facturas (en el alcance) con un comprobante RECHAZADO (para avisar "reintenta"). */
+export async function rejectedProofInvoiceIds(db: Db, tenantIds: string[]): Promise<string[]> {
+  if (tenantIds.length === 0) return [];
+  const rows = await db
+    .select({ invoiceId: paymentProofs.invoiceId })
+    .from(paymentProofs)
+    .where(and(eq(paymentProofs.status, "rejected"), inArray(paymentProofs.tenantId, tenantIds)));
+  return rows.map((r) => r.invoiceId);
+}
+
+/** Email del cliente + importe de la factura de un comprobante (para el aviso). */
+export async function proofNotifyInfo(
+  db: Db, proofId: string, tenantIds: string[],
+): Promise<{ email: string; amount: number; currency: string } | null> {
+  if (tenantIds.length === 0) return null;
+  const [r] = await db
+    .select({ email: users.email, amount: invoices.amount, currency: invoices.currency })
+    .from(paymentProofs)
+    .innerJoin(invoices, eq(paymentProofs.invoiceId, invoices.id))
+    .innerJoin(subscriptions, eq(invoices.subscriptionId, subscriptions.id))
+    .innerJoin(users, eq(subscriptions.customerId, users.id))
+    .where(and(eq(paymentProofs.id, proofId), inArray(paymentProofs.tenantId, tenantIds)))
+    .limit(1);
+  return r && r.email ? { email: r.email, amount: Number(r.amount), currency: r.currency } : null;
+}
+
+// ── Instrucciones de pago por tenant (datos bancarios, D-015) ──────────────────
+
+export async function getPaymentInstructions(db: Db, tenantId: string): Promise<string | null> {
+  const [r] = await db
+    .select({ body: paymentInstructions.body })
+    .from(paymentInstructions)
+    .where(eq(paymentInstructions.tenantId, tenantId))
+    .limit(1);
+  return r?.body ?? null;
+}
+
+export async function upsertPaymentInstructions(db: Db, tenantId: string, body: string): Promise<void> {
+  await db
+    .insert(paymentInstructions)
+    .values({ tenantId, body, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: paymentInstructions.tenantId, set: { body, updatedAt: new Date() } });
 }
 
 export const listVpsResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "vps");

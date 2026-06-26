@@ -11,6 +11,7 @@ import {
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
   submitPaymentProof, listPendingProofs, pendingProofInvoiceIds, getProofFileRef, reviewPaymentProof,
+  rejectedProofInvoiceIds, proofNotifyInfo, getPaymentInstructions, upsertPaymentInstructions,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
   getBrand, getBrandByDomain, upsertBrand,
 } from "@paneli/db";
@@ -35,6 +36,24 @@ export interface Env {
   SECRETS_KEY?: string;
   /** Bucket R2 para comprobantes de pago (binding en wrangler.jsonc). Opcional. */
   BLOB?: R2BucketLike;
+  /** Email transaccional (Resend). Sin estos, los avisos son no-op. Opcional. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+}
+
+/** Adaptador de MailerPort sobre Resend (HTTP). No-op sin credenciales: el aviso
+ *  se activa cuando se configuran RESEND_API_KEY + MAIL_FROM como secrets. */
+async function sendMail(env: Env, msg: { to: string; subject: string; html: string }): Promise<void> {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM) return;
+  try {
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ from: env.MAIL_FROM, to: msg.to, subject: msg.subject, html: msg.html }),
+    });
+  } catch {
+    /* no bloquear la revisión por un fallo de email */
+  }
 }
 
 export default {
@@ -136,6 +155,23 @@ export default {
       },
       reviewProof: (proofId, tenantIds, decision, reviewerId) =>
         reviewPaymentProof(db, proofId, tenantIds, decision, reviewerId),
+      // Aviso del resultado al cliente (email vía Resend; no-op sin credenciales).
+      notifyProofResult: async ({ proofId, tenantIds, decision }) => {
+        const info = await proofNotifyInfo(db, proofId, tenantIds);
+        if (!info) return;
+        const ok = decision === "approve";
+        await sendMail(env, {
+          to: info.email,
+          subject: ok ? "Pago confirmado ✅" : "Comprobante de pago rechazado",
+          html: ok
+            ? `<p>Confirmamos tu pago de <b>${info.amount} ${info.currency}</b>. Tu servicio ya está activo. ¡Gracias!</p>`
+            : `<p>No pudimos validar tu comprobante de <b>${info.amount} ${info.currency}</b>. Súbelo de nuevo desde tu panel de facturas.</p>`,
+        });
+      },
+      // Datos bancarios por tenant (a qué cuenta transferir).
+      getPaymentInstructions: (tenantId) => getPaymentInstructions(db, tenantId),
+      upsertPaymentInstructions: (tenantId, body) => upsertPaymentInstructions(db, tenantId, body),
+      rejectedProofInvoiceIds: (tenantIds) => rejectedProofInvoiceIds(db, tenantIds),
       // Equipo: invitaciones de clientes y resellers.
       listMemberships: (tenantIds) => listMemberships(db, tenantIds),
       listInvitations: (tenantIds) => listInvitations(db, tenantIds),

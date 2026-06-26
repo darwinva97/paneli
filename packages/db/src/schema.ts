@@ -293,6 +293,14 @@ export const paymentProofs = pgTable("payment_proofs", {
   reviewedBy: text("reviewed_by"),
 });
 
+// Instrucciones de pago por tenant (datos bancarios "a qué cuenta transferir"):
+// texto libre que el admin edita y el cliente ve al pagar por transferencia. D-015.
+export const paymentInstructions = pgTable("payment_instructions", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  body: text("body").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── Marketplace ─────────────────────────────────────────────────────────────────
 export const catalogItems = pgTable("catalog_items", {
   id: id(),

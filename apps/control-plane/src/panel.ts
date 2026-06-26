@@ -1165,11 +1165,14 @@ export function invoicesView(d: {
   role: string;
   invoices: { id: string; amount: number; currency: string; status: string; subscriptionId: string | null }[];
   pendingInvoiceIds?: string[];
+  rejectedInvoiceIds?: string[];
   pendingProofs?: { id: string; invoiceId: string; amount: number; currency: string; mime: string; note: string | null; createdAt: string }[];
+  paymentInstructions?: string;
 }): string {
   const lc = d.locale ?? "es";
   const admin = isAdminRole(d.role);
   const pending = new Set(d.pendingInvoiceIds ?? []);
+  const rejected = new Set(d.rejectedInvoiceIds ?? []);
   const statusPill = (s: string) =>
     s === "paid"
       ? '<span class="pill" style="background:#ecfdf5;color:#059669;border-color:#a7f3d0">pagada</span>'
@@ -1184,8 +1187,12 @@ export function invoicesView(d: {
       return `<form method="post" action="/panel/invoices/${i.id}/pay" style="display:inline"><button>Marcar pagada</button></form>`;
     }
     // Cliente: pagar por transferencia subiendo un comprobante (foto/PDF).
-    return `<details><summary style="cursor:pointer;color:var(--brand)">Pagar por transferencia</summary>
-<form method="post" action="/panel/invoices/${i.id}/proof" enctype="multipart/form-data" style="margin-top:8px">
+    const rejNote = rejected.has(i.id)
+      ? `<p style="color:#b91c1c;margin:6px 0">❌ Tu comprobante fue rechazado. Súbelo de nuevo.</p>`
+      : "";
+    const summary = rejected.has(i.id) ? "Reintentar transferencia" : "Pagar por transferencia";
+    return `<details${rejected.has(i.id) ? " open" : ""}><summary style="cursor:pointer;color:var(--brand)">${summary}</summary>
+${rejNote}<form method="post" action="/panel/invoices/${i.id}/proof" enctype="multipart/form-data" style="margin-top:8px">
 <input type="file" name="file" accept="image/*,application/pdf" required>
 <input name="note" type="text" placeholder="Nº de operación / banco (opcional)" style="width:240px;display:block;margin:8px 0">
 <button>Enviar comprobante (${i.amount} ${esc(i.currency)})</button></form></details>`;
@@ -1218,6 +1225,24 @@ export function invoicesView(d: {
           .join("")}</tbody></table></div>`
       : "";
 
+  const instr = d.paymentInstructions ?? "";
+  // Admin: edita los datos bancarios que verán sus clientes.
+  const instrCardAdmin = admin
+    ? `<div class="card"><h2>Datos para transferencias</h2>
+<p class="muted">Lo que escribas aquí lo verán tus clientes al pagar por transferencia (banco, cuenta, CCI, Yape/PLIN, titular).</p>
+<form method="post" action="/panel/invoices/instructions">
+<textarea name="body" rows="4" style="width:100%;box-sizing:border-box;font-family:inherit" placeholder="BCP Cuenta 123-456 · CCI 002-123... · Titular: Mi Empresa SAC · Yape 999888777">${esc(instr)}</textarea>
+<div style="margin-top:10px"><button>Guardar datos</button></div></form></div>`
+    : "";
+  // Cliente: ve los datos bancarios si los hay y tiene facturas abiertas.
+  const hasOpen = d.invoices.some((i) => i.status === "open" || i.status === "draft");
+  const instrCardCustomer =
+    !admin && instr && hasOpen
+      ? `<div class="card"><h2>Datos para la transferencia</h2>
+<p class="muted">Transfiere a esta cuenta y luego sube tu comprobante en la factura.</p>
+<pre style="white-space:pre-wrap;font-family:inherit;margin:0;background:#f7f8fa;border:1px solid #e5e7eb;border-radius:8px;padding:12px">${esc(instr)}</pre></div>`
+      : "";
+
   const intro = admin
     ? `Aprueba un comprobante (o marca pagada manualmente) para activar la suscripción y aprovisionar el plan.`
     : `Paga tus facturas por <b>transferencia</b>: sube una foto o PDF del comprobante; un administrador lo revisa y activa tu servicio.`;
@@ -1226,8 +1251,10 @@ export function invoicesView(d: {
 <h1>Facturas</h1>
 <p class="muted">${intro}</p>
 ${reviewCard}
+${instrCardCustomer}
 <div class="card"><h2>Facturas (${d.invoices.length})</h2>
-<table><thead><tr><th>Factura</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+<table><thead><tr><th>Factura</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+${instrCardAdmin}`;
   return layout("Facturas", d.brandName, body, lc);
 }
 

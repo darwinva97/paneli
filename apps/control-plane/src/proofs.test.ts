@@ -8,6 +8,8 @@ const repo: Repo = { async listSubscriptions() { return []; } };
 type Calls = {
   upload?: { invoiceId: string; mime: string; sizeBytes: number; note?: string };
   review?: { id: string; decision: "approve" | "reject"; reviewer?: string };
+  notify?: { proofId: string; decision: "approve" | "reject" };
+  instructions?: { tenantId: string; body: string };
 };
 
 function makeApp(role = "customer") {
@@ -31,6 +33,14 @@ function makeApp(role = "customer") {
     reviewProof: async (id, _ids, decision, reviewer) => {
       calls.review = { id, decision, ...(reviewer ? { reviewer } : {}) };
       return true;
+    },
+    notifyProofResult: async ({ proofId, decision }) => {
+      calls.notify = { proofId, decision };
+    },
+    rejectedProofInvoiceIds: async () => [],
+    getPaymentInstructions: async () => "BCP 123-456 · Titular: Mi SAC",
+    upsertPaymentInstructions: async (tenantId, body) => {
+      calls.instructions = { tenantId, body };
     },
   });
   return { app, calls };
@@ -95,5 +105,29 @@ describe("control-plane / comprobantes de transferencia (rutas, D-015)", () => {
     expect(adminHtml).toContain("Comprobantes por revisar");
     const custHtml = await (await makeApp("customer").app.request("/panel/invoices")).text();
     expect(custHtml).not.toContain("Comprobantes por revisar");
+  });
+
+  it("aprobar avisa al cliente del resultado (notifyProofResult)", async () => {
+    const { app, calls } = makeApp("owner_admin");
+    await app.request("/panel/proofs/pr1/approve", form(""));
+    expect(calls.notify).toEqual({ proofId: "pr1", decision: "approve" });
+  });
+
+  it("admin guarda datos bancarios; un cliente no puede", async () => {
+    const { app, calls } = makeApp("owner_admin");
+    const res = await app.request("/panel/invoices/instructions", form("body=BCP+999"));
+    expect(res.status).toBe(302);
+    expect(calls.instructions).toEqual({ tenantId: "owner", body: "BCP 999" });
+
+    const cust = makeApp("customer");
+    const r2 = await cust.app.request("/panel/invoices/instructions", form("body=hack"));
+    expect(r2.headers.get("location")).toBe("/panel");
+    expect(cust.calls.instructions).toBeUndefined();
+  });
+
+  it("el cliente ve los datos bancarios en la página de facturas", async () => {
+    const html = await (await makeApp("customer").app.request("/panel/invoices")).text();
+    expect(html).toContain("Datos para la transferencia");
+    expect(html).toContain("BCP 123-456");
   });
 });

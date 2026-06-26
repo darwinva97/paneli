@@ -185,6 +185,13 @@ export interface AppDeps {
   getProofFile?: (proofId: string, tenantIds: string[]) => Promise<{ bytes: Uint8Array; mime: string } | null>;
   /** Aprueba (paga+aprovisiona) o rechaza un comprobante (admin). */
   reviewProof?: (proofId: string, tenantIds: string[], decision: "approve" | "reject", reviewerId?: string) => Promise<boolean>;
+  /** Avisa al cliente del resultado (email; no-op sin credenciales de mailer). */
+  notifyProofResult?: (input: { proofId: string; tenantIds: string[]; decision: "approve" | "reject" }) => Promise<void>;
+  /** Facturas con un comprobante rechazado (para mostrar "reintenta"). */
+  rejectedProofInvoiceIds?: (tenantIds: string[]) => Promise<string[]>;
+  /** Datos bancarios del tenant (a qué cuenta transferir): leer / guardar. */
+  getPaymentInstructions?: (tenantId: string) => Promise<string | null>;
+  upsertPaymentInstructions?: (tenantId: string, body: string) => Promise<void>;
   // ── Equipo: invitaciones de clientes y resellers ──
   listMemberships?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string }[]>;
   listInvitations?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string; used: boolean }[]>;
@@ -1482,10 +1489,36 @@ export function createApp(deps: AppDeps) {
     const pendingInvoiceIds = deps.pendingProofInvoiceIds
       ? await deps.pendingProofInvoiceIds(scope).catch(() => [])
       : [];
+    const rejectedInvoiceIds = deps.rejectedProofInvoiceIds
+      ? await deps.rejectedProofInvoiceIds(scope).catch(() => [])
+      : [];
     const pendingProofs = admin && deps.listPendingProofs ? await deps.listPendingProofs(scope).catch(() => []) : [];
+    const paymentInstructions = deps.getPaymentInstructions
+      ? await deps.getPaymentInstructions(actor.tenantId).catch(() => null)
+      : null;
     return c.html(
-      invoicesView({ brandName: brand(c), locale: localeOf(c), role: actor.role, invoices, pendingInvoiceIds, pendingProofs }),
+      invoicesView({
+        brandName: brand(c), locale: localeOf(c), role: actor.role, invoices,
+        pendingInvoiceIds, rejectedInvoiceIds, pendingProofs,
+        ...(paymentInstructions ? { paymentInstructions } : {}),
+      }),
     );
+  });
+
+  // Admin guarda los datos bancarios (a qué cuenta transferir).
+  app.post("/panel/invoices/instructions", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    const body = String((await c.req.parseBody())["body"] ?? "").trim();
+    if (deps.upsertPaymentInstructions) {
+      try {
+        await deps.upsertPaymentInstructions(actor.tenantId, body);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/invoices");
   });
 
   // Admin marca pagada directamente (gateway manual).
@@ -1552,7 +1585,9 @@ export function createApp(deps: AppDeps) {
     if (id && deps.reviewProof) {
       const scope = (await deps.getTree()).subtree(actor.tenantId);
       try {
-        await deps.reviewProof(id, scope, decision, actor.userId);
+        const ok = await deps.reviewProof(id, scope, decision, actor.userId);
+        // Avisa al cliente del resultado (email; in-app ya lo refleja la factura).
+        if (ok && deps.notifyProofResult) await deps.notifyProofResult({ proofId: id, tenantIds: scope, decision });
       } catch {
         /* noop */
       }

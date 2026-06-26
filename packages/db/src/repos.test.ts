@@ -17,6 +17,7 @@ import {
   itemQuota, createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
   submitPaymentProof, listPendingProofs, pendingProofInvoiceIds, getProofFileRef, reviewPaymentProof,
+  rejectedProofInvoiceIds, proofNotifyInfo, getPaymentInstructions, upsertPaymentInstructions,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
   bootstrapMembership, membershipForUser, getBrand, getBrandByDomain, upsertBrand,
 } from "./repos";
@@ -296,6 +297,33 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
     // Ya no está pendiente; revisar de nuevo no procede.
     expect(await pendingProofInvoiceIds(db, [A.tenant])).not.toContain(invoiceId);
     expect(await reviewPaymentProof(db, proofId!, [A.tenant], "approve")).toBe(false);
+  });
+
+  it("transferencia: rechazar marca 'reintenta'; datos bancarios round-trip; email del aviso", async () => {
+    const planId = await createPlan(db, {
+      tenantId: A.tenant, name: "Plan Rech", price: 20, currency: "PEN", billingCycle: "monthly",
+      entitlements: [{ serviceType: "web", limits: { sites: 1 } }],
+    });
+    const { invoiceId } = await subscribeManual(db, { sellerTenantId: A.tenant, customerId: "altu", planId });
+    const proofId = await submitPaymentProof(db, { invoiceId, tenantIds: [A.tenant], fileKey: "k", mime: "application/pdf", sizeBytes: 9 });
+
+    // Email del cliente + importe (para el aviso).
+    const info = await proofNotifyInfo(db, proofId!, [A.tenant]);
+    expect(info?.amount).toBe(20);
+    expect(info?.email).toBeTruthy();
+
+    // Rechazar → la factura sigue abierta y aparece como rechazada (reintenta).
+    expect(await reviewPaymentProof(db, proofId!, [A.tenant], "reject", "admin1")).toBe(true);
+    expect((await listInvoices(db, [A.tenant])).find((i) => i.id === invoiceId)?.status).toBe("open");
+    expect(await rejectedProofInvoiceIds(db, [A.tenant])).toContain(invoiceId);
+    expect(await pendingProofInvoiceIds(db, [A.tenant])).not.toContain(invoiceId);
+
+    // Datos bancarios por tenant (upsert + get).
+    expect(await getPaymentInstructions(db, A.tenant)).toBeNull();
+    await upsertPaymentInstructions(db, A.tenant, "BCP 123-456 · Titular: Mi SAC");
+    expect(await getPaymentInstructions(db, A.tenant)).toBe("BCP 123-456 · Titular: Mi SAC");
+    await upsertPaymentInstructions(db, A.tenant, "Actualizado");
+    expect(await getPaymentInstructions(db, A.tenant)).toBe("Actualizado");
   });
 
   it("equipo: invitar cliente → al registrarse con ese email se une (no crea owner)", async () => {
