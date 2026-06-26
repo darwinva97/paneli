@@ -1548,10 +1548,11 @@ export function createApp(deps: AppDeps) {
     const actor = await actorOf(c.req.raw);
     if (!actor) return c.redirect("/panel/login");
     if (!adminOnly(actor.role)) return c.redirect("/panel");
-    if (deps.reviewProof) {
+    const id = c.req.param("id");
+    if (id && deps.reviewProof) {
       const scope = (await deps.getTree()).subtree(actor.tenantId);
       try {
-        await deps.reviewProof(c.req.param("id"), scope, decision, actor.userId);
+        await deps.reviewProof(id, scope, decision, actor.userId);
       } catch {
         /* noop */
       }
