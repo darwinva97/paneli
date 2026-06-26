@@ -186,6 +186,14 @@ pnpm --filter @paneli/db db:generate  # genera migraciones Drizzle
   un Recurso** → activa el path `agent:*` real. **Puente a producción**: registrar el
   Nodo real + atacharlo y el panel opera contra el agente (el agente Go debe exponer
   los endpoints de docs/08 y docs/10).
+- ✅ **Catálogo de proveedores VPS + capacidad (D-016)**: `core/capacity.ts` (puro) —
+  `PROVIDER_CATALOG` (Hetzner/Contabo/DigitalOcean/Vultr/Linode/OVH/Hostinger, precios
+  ref. `CATALOG_AS_OF`=2026-06) + `estimateCapacity` (min RAM/disco/CPU con supuestos
+  ajustables) + `pricePerClient`. `/panel/capacity` (admin, enlace desde Infra) tabla:
+  por plan, clientes WordPress/WooCommerce/Laravel/estático/10GB + **costo/cliente**;
+  supuestos (reserva SO + densidad clientes/vCPU) recalculables por querystring.
+  **VERIFICADO EN VIVO** (Contabo VPS10 = €0.31/cliente WP). Precios = REFERENCIA
+  (marcado; persistir/editar por tenant = slice posterior).
 - ✅ **Flujo comercial (`docs/13`)**: `/panel/plans` (builder: precio/ciclo +
   entitlements por tipo) → **Contratar** (`subscribeManual`: suscripción+factura) →
   `/panel/invoices` → **Marcar pagada** (`payInvoiceManual`: activa + provisiona un
