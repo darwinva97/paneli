@@ -16,6 +16,7 @@ import {
   listWebResources, getWebResource, ensureSampleWebAccount, registerDomain, listDomainResources,
   itemQuota, createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
+  submitPaymentProof, listPendingProofs, pendingProofInvoiceIds, getProofFileRef, reviewPaymentProof,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
   bootstrapMembership, membershipForUser, getBrand, getBrandByDomain, upsertBrand,
 } from "./repos";
@@ -262,6 +263,39 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
 
     // Idempotente.
     expect(await payInvoiceManual(db, invoiceId, [A.tenant])).toBe(true);
+  });
+
+  it("transferencia: subir comprobante → en revisión → aprobar paga + aprovisiona (D-015)", async () => {
+    const planId = await createPlan(db, {
+      tenantId: A.tenant, name: "Plan Transf", price: 30, currency: "PEN", billingCycle: "monthly",
+      entitlements: [{ serviceType: "email", limits: { mailboxes: 3 } }],
+    });
+    const { subscriptionId, invoiceId } = await subscribeManual(db, { sellerTenantId: A.tenant, customerId: "transf", planId });
+
+    // Cliente sube el comprobante.
+    const proofId = await submitPaymentProof(db, {
+      invoiceId, tenantIds: [A.tenant], fileKey: "proofs/x/abc", mime: "image/png", sizeBytes: 1234, note: "op 555",
+    });
+    expect(proofId).toBeTruthy();
+    // Reenviar es idempotente (mismo pendiente).
+    expect(await submitPaymentProof(db, { invoiceId, tenantIds: [A.tenant], fileKey: "y", mime: "image/png", sizeBytes: 1 })).toBe(proofId);
+
+    // Aparece en la cola de revisión + factura marcada "en revisión".
+    expect((await listPendingProofs(db, [A.tenant])).some((p) => p.id === proofId)).toBe(true);
+    expect(await pendingProofInvoiceIds(db, [A.tenant])).toContain(invoiceId);
+    // El archivo es servible (scoped); fuera de alcance no.
+    expect((await getProofFileRef(db, proofId!, [A.tenant]))?.fileKey).toBe("proofs/x/abc");
+    expect(await getProofFileRef(db, proofId!, ["00000000-0000-0000-0000-000000000000"])).toBeNull();
+
+    // Aprobar → factura pagada + suscripción activa + recurso aprovisionado.
+    expect(await reviewPaymentProof(db, proofId!, [A.tenant], "approve", "admin1")).toBe(true);
+    expect((await listInvoices(db, [A.tenant])).find((i) => i.id === invoiceId)?.status).toBe("paid");
+    const [s] = await db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.id, subscriptionId));
+    expect(s?.status).toBe("active");
+    expect((await db.select().from(resources).where(eq(resources.subscriptionId, subscriptionId))).some((r) => r.serviceType === "email")).toBe(true);
+    // Ya no está pendiente; revisar de nuevo no procede.
+    expect(await pendingProofInvoiceIds(db, [A.tenant])).not.toContain(invoiceId);
+    expect(await reviewPaymentProof(db, proofId!, [A.tenant], "approve")).toBe(false);
   });
 
   it("equipo: invitar cliente → al registrarse con ese email se une (no crea owner)", async () => {

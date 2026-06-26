@@ -10,6 +10,7 @@ import {
   dbObjectStorage, ensureSampleObjectStorage,
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
+  submitPaymentProof, listPendingProofs, pendingProofInvoiceIds, getProofFileRef, reviewPaymentProof,
   createInvitation, createResellerInvitation, listInvitations, listMemberships,
   getBrand, getBrandByDomain, upsertBrand,
 } from "@paneli/db";
@@ -20,12 +21,20 @@ import { actorFromHeaders } from "./context";
 import { createAuth } from "./auth";
 import { encryptSecret, decryptSecret } from "./crypto";
 
+/** Subconjunto de R2Bucket que usamos (evita depender de @cloudflare/workers-types). */
+interface R2BucketLike {
+  put(key: string, value: ArrayBuffer | ArrayBufferView, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+}
+
 export interface Env {
   DATABASE_URL: string;
   BETTER_AUTH_SECRET: string;
   BETTER_AUTH_URL: string;
   /** Clave AES-GCM (base64, 32 bytes) para cifrar secretos en reposo. Opcional. */
   SECRETS_KEY?: string;
+  /** Bucket R2 para comprobantes de pago (binding en wrangler.jsonc). Opcional. */
+  BLOB?: R2BucketLike;
 }
 
 export default {
@@ -100,8 +109,33 @@ export default {
       listPlans: (tenantIds) => listPlans(db, tenantIds),
       createPlan: (input) => createPlan(db, input),
       subscribePlan: (input) => subscribeManual(db, input),
-      listInvoices: (tenantIds) => listInvoices(db, tenantIds),
+      listInvoices: (tenantIds, customerId) => listInvoices(db, tenantIds, customerId),
       payInvoice: (invoiceId, tenantIds) => payInvoiceManual(db, invoiceId, tenantIds),
+      // Transferencia con comprobante (D-015): archivo en R2 (BLOB), revisión manual.
+      uploadProof: async (input) => {
+        const blob = env.BLOB;
+        if (!blob) return false;
+        const fileKey = `proofs/${input.invoiceId}/${crypto.randomUUID()}`;
+        await blob.put(fileKey, input.bytes, { httpMetadata: { contentType: input.mime } });
+        const id = await submitPaymentProof(db, {
+          invoiceId: input.invoiceId, tenantIds: input.tenantIds, fileKey,
+          mime: input.mime, sizeBytes: input.sizeBytes, ...(input.note ? { note: input.note } : {}),
+        });
+        return !!id;
+      },
+      pendingProofInvoiceIds: (tenantIds) => pendingProofInvoiceIds(db, tenantIds),
+      listPendingProofs: (tenantIds) => listPendingProofs(db, tenantIds),
+      getProofFile: async (proofId, tenantIds) => {
+        const blob = env.BLOB;
+        if (!blob) return null;
+        const ref = await getProofFileRef(db, proofId, tenantIds);
+        if (!ref) return null;
+        const obj = await blob.get(ref.fileKey);
+        if (!obj) return null;
+        return { bytes: new Uint8Array(await obj.arrayBuffer()), mime: ref.mime };
+      },
+      reviewProof: (proofId, tenantIds, decision, reviewerId) =>
+        reviewPaymentProof(db, proofId, tenantIds, decision, reviewerId),
       // Equipo: invitaciones de clientes y resellers.
       listMemberships: (tenantIds) => listMemberships(db, tenantIds),
       listInvitations: (tenantIds) => listInvitations(db, tenantIds),

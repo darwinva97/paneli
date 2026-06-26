@@ -63,6 +63,17 @@ export interface InvoiceView {
   subscriptionId: string | null;
 }
 
+/** Comprobante pendiente para la cola de revisión del admin (D-015). */
+export interface ProofView {
+  id: string;
+  invoiceId: string;
+  amount: number;
+  currency: string;
+  mime: string;
+  note: string | null;
+  createdAt: string;
+}
+
 /** Cuenta + contexto para operar (externalRef + agente del Nodo, si lo tiene). */
 export interface WebAccountCtx extends WebAccount {
   externalRef: string;
@@ -159,8 +170,21 @@ export interface AppDeps {
     entitlements: { serviceType: string; limits: Record<string, number> }[];
   }) => Promise<string>;
   subscribePlan?: (input: { sellerTenantId: string; customerId: string; planId: string }) => Promise<{ subscriptionId: string; invoiceId: string }>;
-  listInvoices?: (tenantIds: string[]) => Promise<InvoiceView[]>;
+  listInvoices?: (tenantIds: string[], customerId?: string) => Promise<InvoiceView[]>;
   payInvoice?: (invoiceId: string, tenantIds: string[]) => Promise<boolean>;
+  // ── Transferencia con comprobante + revisión manual (D-015) ──
+  /** Sube el archivo del comprobante (a R2) y registra el comprobante pendiente. */
+  uploadProof?: (input: {
+    invoiceId: string; tenantIds: string[]; bytes: Uint8Array; mime: string; sizeBytes: number; note?: string;
+  }) => Promise<boolean>;
+  /** Ids de factura con comprobante pendiente (para marcar "en revisión"). */
+  pendingProofInvoiceIds?: (tenantIds: string[]) => Promise<string[]>;
+  /** Cola de comprobantes por revisar (admin). */
+  listPendingProofs?: (tenantIds: string[]) => Promise<ProofView[]>;
+  /** Bytes + mime del archivo del comprobante (para servirlo, scoped). */
+  getProofFile?: (proofId: string, tenantIds: string[]) => Promise<{ bytes: Uint8Array; mime: string } | null>;
+  /** Aprueba (paga+aprovisiona) o rechaza un comprobante (admin). */
+  reviewProof?: (proofId: string, tenantIds: string[], decision: "approve" | "reject", reviewerId?: string) => Promise<boolean>;
   // ── Equipo: invitaciones de clientes y resellers ──
   listMemberships?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string }[]>;
   listInvitations?: (tenantIds: string[]) => Promise<{ email: string; role: string; tenantId: string; used: boolean }[]>;
@@ -1450,13 +1474,25 @@ export function createApp(deps: AppDeps) {
     const actor = await actorOf(c.req.raw);
     if (!actor) return c.redirect("/panel/login");
     const scope = (await deps.getTree()).subtree(actor.tenantId);
-    const invoices = deps.listInvoices ? await deps.listInvoices(scope).catch(() => []) : [];
-    return c.html(invoicesView({ brandName: brand(c), locale: localeOf(c), invoices }));
+    const admin = adminOnly(actor.role);
+    // Cliente: solo SUS facturas; admin: todo el alcance + cola de revisión.
+    const invoices = deps.listInvoices
+      ? await deps.listInvoices(scope, admin ? undefined : actor.userId).catch(() => [])
+      : [];
+    const pendingInvoiceIds = deps.pendingProofInvoiceIds
+      ? await deps.pendingProofInvoiceIds(scope).catch(() => [])
+      : [];
+    const pendingProofs = admin && deps.listPendingProofs ? await deps.listPendingProofs(scope).catch(() => []) : [];
+    return c.html(
+      invoicesView({ brandName: brand(c), locale: localeOf(c), role: actor.role, invoices, pendingInvoiceIds, pendingProofs }),
+    );
   });
 
+  // Admin marca pagada directamente (gateway manual).
   app.post("/panel/invoices/:id/pay", async (c) => {
     const actor = await actorOf(c.req.raw);
     if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
     if (deps.payInvoice) {
       const scope = (await deps.getTree()).subtree(actor.tenantId);
       try {
@@ -1467,6 +1503,63 @@ export function createApp(deps: AppDeps) {
     }
     return c.redirect("/panel/invoices");
   });
+
+  // Cliente: sube un comprobante (foto/PDF) por transferencia → queda en revisión.
+  app.post("/panel/invoices/:id/proof", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    const scope = (await deps.getTree()).subtree(actor.tenantId);
+    const body = await c.req.parseBody();
+    const file = body["file"];
+    const note = String(body["note"] ?? "").trim();
+    if (deps.uploadProof && file && typeof file !== "string" && !Array.isArray(file)) {
+      const f = file as File;
+      const okType = /^(image\/(png|jpe?g|webp|gif)|application\/pdf)$/i.test(f.type);
+      if (okType && f.size > 0 && f.size <= 8 * 1024 * 1024) {
+        try {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          await deps.uploadProof({
+            invoiceId: c.req.param("id"), tenantIds: scope, bytes, mime: f.type, sizeBytes: f.size,
+            ...(note ? { note } : {}),
+          });
+        } catch {
+          /* noop */
+        }
+      }
+    }
+    return c.redirect("/panel/invoices");
+  });
+
+  // Servir el archivo del comprobante (scoped): cliente dueño o admin del alcance.
+  app.get("/panel/proofs/:id/file", async (c) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!deps.getProofFile) return c.notFound();
+    const scope = (await deps.getTree()).subtree(actor.tenantId);
+    const f = await deps.getProofFile(c.req.param("id"), scope).catch(() => null);
+    if (!f) return c.notFound();
+    return new Response(f.bytes as unknown as BodyInit, {
+      headers: { "content-type": f.mime, "content-disposition": "inline", "cache-control": "private, no-store" },
+    });
+  });
+
+  // Admin revisa: aprobar (paga + aprovisiona) o rechazar.
+  const reviewRoute = (decision: "approve" | "reject") => async (c: PanelCtx) => {
+    const actor = await actorOf(c.req.raw);
+    if (!actor) return c.redirect("/panel/login");
+    if (!adminOnly(actor.role)) return c.redirect("/panel");
+    if (deps.reviewProof) {
+      const scope = (await deps.getTree()).subtree(actor.tenantId);
+      try {
+        await deps.reviewProof(c.req.param("id"), scope, decision, actor.userId);
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect("/panel/invoices");
+  };
+  app.post("/panel/proofs/:id/approve", reviewRoute("approve"));
+  app.post("/panel/proofs/:id/reject", reviewRoute("reject"));
 
   // ── Equipo: invitaciones de clientes y resellers (owner/reseller) ───────────
   app.get("/panel/team", async (c) => {

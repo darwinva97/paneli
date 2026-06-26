@@ -276,6 +276,23 @@ export const payments = pgTable("payments", {
   paidAt: timestamp("paid_at", { withTimezone: true }),
 });
 
+// Comprobante de pago (transferencia bancaria): el cliente adjunta una foto/PDF
+// (en R2, `fileKey`) contra una factura; queda `pending` hasta que un admin lo
+// revisa y aprueba (→ paga la factura y aprovisiona). D-015.
+export const paymentProofs = pgTable("payment_proofs", {
+  id: id(),
+  invoiceId: uuid("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  fileKey: text("file_key").notNull(),
+  mime: text("mime").notNull(),
+  sizeBytes: integer("size_bytes").notNull().default(0),
+  note: text("note"),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected
+  createdAt: createdAt(),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  reviewedBy: text("reviewed_by"),
+});
+
 // ── Marketplace ─────────────────────────────────────────────────────────────────
 export const catalogItems = pgTable("catalog_items", {
   id: id(),

@@ -532,14 +532,52 @@ describe("panel — Comercial (vistas)", () => {
     expect(h).toContain("cap_web");
   });
 
-  it("invoicesView muestra facturas y 'marcar pagada' en las abiertas", () => {
+  it("invoicesView (admin) muestra facturas y 'marcar pagada' en las abiertas", () => {
     const h = invoicesView({
       brandName: "Paneli",
+      role: "owner_admin",
       invoices: [{ id: "inv12345", amount: 49, currency: "PEN", status: "open", subscriptionId: "s1" }],
     });
     expect(h).toContain("49 PEN");
     expect(h).toContain("abierta");
     expect(h).toContain('action="/panel/invoices/inv12345/pay"');
+  });
+
+  it("invoicesView (cliente) ofrece pagar por transferencia (subir comprobante)", () => {
+    const h = invoicesView({
+      brandName: "Paneli",
+      role: "customer",
+      invoices: [{ id: "inv12345", amount: 49, currency: "PEN", status: "open", subscriptionId: "s1" }],
+    });
+    expect(h).toContain("Pagar por transferencia");
+    expect(h).toContain('action="/panel/invoices/inv12345/proof"');
+    expect(h).toContain('enctype="multipart/form-data"');
+    expect(h).not.toContain("/pay"); // el cliente no marca pagada
+  });
+
+  it("invoicesView marca 'en revisión' si la factura ya tiene un comprobante pendiente", () => {
+    const h = invoicesView({
+      brandName: "Paneli",
+      role: "customer",
+      invoices: [{ id: "inv12345", amount: 49, currency: "PEN", status: "open", subscriptionId: "s1" }],
+      pendingInvoiceIds: ["inv12345"],
+    });
+    expect(h).toContain("en revisión");
+    expect(h).not.toContain('action="/panel/invoices/inv12345/proof"');
+  });
+
+  it("invoicesView (admin) muestra la cola de comprobantes por revisar con aprobar/rechazar", () => {
+    const h = invoicesView({
+      brandName: "Paneli",
+      role: "owner_admin",
+      invoices: [{ id: "inv12345", amount: 49, currency: "PEN", status: "open", subscriptionId: "s1" }],
+      pendingInvoiceIds: ["inv12345"],
+      pendingProofs: [{ id: "pr1", invoiceId: "inv12345", amount: 49, currency: "PEN", mime: "image/png", note: "op 123", createdAt: "2026-01-01T00:00:00Z" }],
+    });
+    expect(h).toContain("Comprobantes por revisar (1)");
+    expect(h).toContain('href="/panel/proofs/pr1/file"');
+    expect(h).toContain('action="/panel/proofs/pr1/approve"');
+    expect(h).toContain('action="/panel/proofs/pr1/reject"');
   });
 
   it("teamView muestra miembros, invitaciones pendientes y formularios", () => {

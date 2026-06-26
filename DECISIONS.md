@@ -145,6 +145,23 @@ enviando el header `Host`.
 **Consecuencia:** Aislamiento visual completo por reseller. La verificación de
 dominio y el certificado los gestiona Cloudflare for SaaS (fuera del código).
 
+## D-015 — Transferencia bancaria con comprobante + revisión manual
+**Contexto:** Además del gateway `manual` (admin marca pagada), se quiere que el
+**cliente** pague por **transferencia** adjuntando una foto/PDF, y que un admin
+**corrobore** antes de habilitar lo comprado.
+**Decisión:** Tabla `payment_proofs` (estado `pending|approved|rejected`); el
+archivo va a **R2** (puerto `BlobPort`, binding `BLOB`→bucket `paneli-proofs`),
+inyectado por DI (R2 en prod, in-memory en tests). Flujo: cliente sube comprobante
+contra una factura abierta → `pending` (la factura sigue `open`, **sin tocar el
+enum**) → el admin lo ve en una cola, abre el archivo (ruta servida **scoped**) y
+**aprueba** (= `reviewPaymentProof` → reusa `payInvoiceManual`: paga + aprovisiona)
+o **rechaza** (la factura sigue abierta, el cliente reintenta). `/panel/invoices`
+pasa a ser **role-aware** (cliente: solo SUS facturas + subir; admin: alcance +
+cola). Validación: solo `image/*`/`application/pdf`, ≤ 8 MB. El binding R2 degrada
+con gracia si falta (no rompe el resto del Worker).
+**Consecuencia:** Cobro real desde el día 1 sin pasarela, con prueba auditable. El
+`BlobPort` queda dogfooded; mover el storage a otro backend = otro adaptador.
+
 ---
 
 ### Decisiones pendientes (por resolver)

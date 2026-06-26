@@ -6,8 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "BETTER_AUTH_URL": "https://paneli-control-plane.darwin-sva-97.workers.dev"
-  }
+  },
+  // R2: comprobantes de pago (transferencia + revisión, D-015). Bucket creado aparte.
+  "r2_buckets": [{ "binding": "BLOB", "bucket_name": "paneli-proofs" }]
   // Secrets: wrangler secret put DATABASE_URL ; wrangler secret put BETTER_AUTH_SECRET
-  // Object storage (R2) se añade aquí como binding cuando entren backups:
-  //   "r2_buckets": [{ "binding": "BLOB", "bucket_name": "paneli" }]
 }

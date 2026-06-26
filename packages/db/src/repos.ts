@@ -10,7 +10,7 @@ import type {
 import type { Db } from "./client";
 import {
   subscriptions, tenants, users, memberships, invitations, brands, plans, planEntitlements, subscriptionEntitlements,
-  invoices, payments, resources, nodes, nodeCapabilities, resourceItems,
+  invoices, payments, resources, nodes, nodeCapabilities, resourceItems, paymentProofs,
 } from "./schema";
 
 // ── Auth ↔ tenancy ────────────────────────────────────────────────────────────
@@ -592,18 +592,24 @@ export async function subscribeManual(
 export async function listInvoices(
   db: Db,
   tenantIds: string[],
+  customerId?: string,
 ): Promise<{ id: string; amount: number; currency: string; status: string; subscriptionId: string | null }[]> {
   if (tenantIds.length === 0) return [];
-  const rows = await db
-    .select({
-      id: invoices.id,
-      amount: invoices.amount,
-      currency: invoices.currency,
-      status: invoices.status,
-      subscriptionId: invoices.subscriptionId,
-    })
-    .from(invoices)
-    .where(inArray(invoices.tenantId, tenantIds));
+  const cols = {
+    id: invoices.id,
+    amount: invoices.amount,
+    currency: invoices.currency,
+    status: invoices.status,
+    subscriptionId: invoices.subscriptionId,
+  };
+  // Para un cliente, solo SUS facturas (por la suscripción); para admin, todo el alcance.
+  const rows = customerId
+    ? await db
+        .select(cols)
+        .from(invoices)
+        .innerJoin(subscriptions, eq(invoices.subscriptionId, subscriptions.id))
+        .where(and(inArray(invoices.tenantId, tenantIds), eq(subscriptions.customerId, customerId)))
+    : await db.select(cols).from(invoices).where(inArray(invoices.tenantId, tenantIds));
   return rows.map((r) => ({ ...r, amount: Number(r.amount) }));
 }
 
@@ -638,6 +644,107 @@ export async function payInvoiceManual(db: Db, invoiceId: string, tenantIds: str
     });
   }
   return true;
+}
+
+// ── Comprobantes de pago (transferencia bancaria + revisión manual, D-015) ─────
+
+export interface PendingProofView {
+  id: string;
+  invoiceId: string;
+  amount: number;
+  currency: string;
+  mime: string;
+  note: string | null;
+  createdAt: string;
+}
+
+/** El cliente adjunta un comprobante (foto/PDF en R2, `fileKey`) a una factura suya
+ *  abierta. Verifica alcance y que no haya ya uno pendiente. Devuelve el id o null. */
+export async function submitPaymentProof(
+  db: Db,
+  input: { invoiceId: string; tenantIds: string[]; fileKey: string; mime: string; sizeBytes: number; note?: string },
+): Promise<string | null> {
+  if (input.tenantIds.length === 0) return null;
+  const [inv] = await db
+    .select({ tenantId: invoices.tenantId, status: invoices.status })
+    .from(invoices)
+    .where(and(eq(invoices.id, input.invoiceId), inArray(invoices.tenantId, input.tenantIds)))
+    .limit(1);
+  if (!inv || inv.status === "paid" || inv.status === "void") return null;
+  const [pend] = await db
+    .select({ id: paymentProofs.id })
+    .from(paymentProofs)
+    .where(and(eq(paymentProofs.invoiceId, input.invoiceId), eq(paymentProofs.status, "pending")))
+    .limit(1);
+  if (pend) return pend.id; // ya hay uno en revisión (idempotente)
+  const [row] = await db
+    .insert(paymentProofs)
+    .values({
+      invoiceId: input.invoiceId, tenantId: inv.tenantId, fileKey: input.fileKey,
+      mime: input.mime, sizeBytes: input.sizeBytes, note: input.note ?? null, status: "pending",
+    })
+    .returning({ id: paymentProofs.id });
+  return row!.id;
+}
+
+/** Comprobantes pendientes en el alcance (cola de revisión del admin). */
+export async function listPendingProofs(db: Db, tenantIds: string[]): Promise<PendingProofView[]> {
+  if (tenantIds.length === 0) return [];
+  const rows = await db
+    .select({
+      id: paymentProofs.id, invoiceId: paymentProofs.invoiceId, note: paymentProofs.note,
+      mime: paymentProofs.mime, createdAt: paymentProofs.createdAt,
+      amount: invoices.amount, currency: invoices.currency,
+    })
+    .from(paymentProofs)
+    .innerJoin(invoices, eq(paymentProofs.invoiceId, invoices.id))
+    .where(and(eq(paymentProofs.status, "pending"), inArray(paymentProofs.tenantId, tenantIds)));
+  return rows.map((r) => ({
+    id: r.id, invoiceId: r.invoiceId, amount: Number(r.amount), currency: r.currency, mime: r.mime, note: r.note,
+    createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt ?? ""),
+  }));
+}
+
+/** Ids de factura con comprobante pendiente (para marcar "en revisión" en la lista). */
+export async function pendingProofInvoiceIds(db: Db, tenantIds: string[]): Promise<string[]> {
+  if (tenantIds.length === 0) return [];
+  const rows = await db
+    .select({ invoiceId: paymentProofs.invoiceId })
+    .from(paymentProofs)
+    .where(and(eq(paymentProofs.status, "pending"), inArray(paymentProofs.tenantId, tenantIds)));
+  return rows.map((r) => r.invoiceId);
+}
+
+/** Referencia del archivo del comprobante (clave R2 + mime), acotada al alcance. */
+export async function getProofFileRef(
+  db: Db, proofId: string, tenantIds: string[],
+): Promise<{ fileKey: string; mime: string } | null> {
+  if (tenantIds.length === 0) return null;
+  const [r] = await db
+    .select({ fileKey: paymentProofs.fileKey, mime: paymentProofs.mime })
+    .from(paymentProofs)
+    .where(and(eq(paymentProofs.id, proofId), inArray(paymentProofs.tenantId, tenantIds)))
+    .limit(1);
+  return r ?? null;
+}
+
+/** Revisa un comprobante (solo admin): aprobar = paga la factura y aprovisiona;
+ *  rechazar = la factura sigue abierta (el cliente puede reintentar). */
+export async function reviewPaymentProof(
+  db: Db, proofId: string, tenantIds: string[], decision: "approve" | "reject", reviewerId?: string,
+): Promise<boolean> {
+  if (tenantIds.length === 0) return false;
+  const [p] = await db
+    .select({ invoiceId: paymentProofs.invoiceId, status: paymentProofs.status })
+    .from(paymentProofs)
+    .where(and(eq(paymentProofs.id, proofId), inArray(paymentProofs.tenantId, tenantIds)))
+    .limit(1);
+  if (!p || p.status !== "pending") return false;
+  await db
+    .update(paymentProofs)
+    .set({ status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date(), reviewedBy: reviewerId ?? null })
+    .where(eq(paymentProofs.id, proofId));
+  return decision === "approve" ? payInvoiceManual(db, p.invoiceId, tenantIds) : true;
 }
 
 export const listVpsResources = (db: Db, tenantIds: string[]) => listResourcesOfType(db, tenantIds, "vps");

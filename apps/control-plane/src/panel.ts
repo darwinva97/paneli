@@ -193,13 +193,13 @@ function topnav(active: string, locale: Locale = "es", admin = false): string {
     ["domains", "nav.domains", "/panel/domains"],
     ["vps", "nav.vps", "/panel/vps"],
     ["storage", "nav.storage", "/panel/storage"],
+    ["invoices", "nav.invoices", "/panel/invoices"],
   ];
   let html = items.map(([k, nk, h]) => link(k, t(locale, nk), h)).join("");
   if (admin) {
     const adminItems: [string, string, string][] = [
       ["team", en ? "Team" : "Equipo", "/panel/team"],
       ["plans", en ? "Plans" : "Planes", "/panel/plans"],
-      ["invoices", en ? "Invoices" : "Facturas", "/panel/invoices"],
       ["brand", en ? "Brand" : "Marca", "/panel/brand"],
       ["infra", "Infra", "/panel/infra"],
     ];
@@ -1162,28 +1162,70 @@ ${capRows}
 export function invoicesView(d: {
   brandName: string;
   locale?: Locale;
+  role: string;
   invoices: { id: string; amount: number; currency: string; status: string; subscriptionId: string | null }[];
+  pendingInvoiceIds?: string[];
+  pendingProofs?: { id: string; invoiceId: string; amount: number; currency: string; mime: string; note: string | null; createdAt: string }[];
 }): string {
   const lc = d.locale ?? "es";
+  const admin = isAdminRole(d.role);
+  const pending = new Set(d.pendingInvoiceIds ?? []);
   const statusPill = (s: string) =>
     s === "paid"
       ? '<span class="pill" style="background:#ecfdf5;color:#059669;border-color:#a7f3d0">pagada</span>'
       : s === "open" || s === "draft"
         ? '<span class="pill" style="background:#fffbeb;color:#b45309;border-color:#fde68a">abierta</span>'
         : `<span class="pill">${esc(s)}</span>`;
+  // Acción por factura según rol y si ya tiene comprobante en revisión.
+  const action = (i: { id: string; status: string; amount: number; currency: string }): string => {
+    if (i.status === "paid") return "—";
+    if (pending.has(i.id)) return '<span class="pill" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe">⏳ en revisión</span>';
+    if (admin) {
+      return `<form method="post" action="/panel/invoices/${i.id}/pay" style="display:inline"><button>Marcar pagada</button></form>`;
+    }
+    // Cliente: pagar por transferencia subiendo un comprobante (foto/PDF).
+    return `<details><summary style="cursor:pointer;color:var(--brand)">Pagar por transferencia</summary>
+<form method="post" action="/panel/invoices/${i.id}/proof" enctype="multipart/form-data" style="margin-top:8px">
+<input type="file" name="file" accept="image/*,application/pdf" required>
+<input name="note" type="text" placeholder="Nº de operación / banco (opcional)" style="width:240px;display:block;margin:8px 0">
+<button>Enviar comprobante (${i.amount} ${esc(i.currency)})</button></form></details>`;
+  };
   const rows = d.invoices.length
     ? d.invoices
         .map(
           (i) =>
             `<tr><td><code>${esc(i.id.slice(0, 8))}…</code></td><td>${i.amount} ${esc(i.currency)}</td><td>${statusPill(i.status)}</td>` +
-            `<td style="text-align:right">${i.status === "open" || i.status === "draft" ? `<form method="post" action="/panel/invoices/${i.id}/pay" style="display:inline"><button>Marcar pagada</button></form>` : "—"}</td></tr>`,
+            `<td style="text-align:right">${action(i)}</td></tr>`,
         )
         .join("")
     : `<tr><td colspan="4" class="muted">Sin facturas todavía.</td></tr>`;
-  const body = `${topnav("invoices", lc, true)}
+
+  // Cola de revisión (solo admin): comprobantes subidos por clientes.
+  const proofs = d.pendingProofs ?? [];
+  const reviewCard =
+    admin && proofs.length
+      ? `<div class="card"><h2>Comprobantes por revisar (${proofs.length})</h2>
+<p class="muted">Corrobora el pago en tu banco y aprueba para activar y aprovisionar lo comprado.</p>
+<table><thead><tr><th>Factura</th><th>Importe</th><th>Nota</th><th>Archivo</th><th></th></tr></thead><tbody>${proofs
+          .map(
+            (p) =>
+              `<tr><td><code>${esc(p.invoiceId.slice(0, 8))}…</code></td><td>${p.amount} ${esc(p.currency)}</td>` +
+              `<td class="muted">${esc(p.note ?? "—")}</td>` +
+              `<td><a href="/panel/proofs/${p.id}/file" target="_blank" rel="noopener">Ver ↗</a></td>` +
+              `<td style="text-align:right"><form method="post" action="/panel/proofs/${p.id}/approve" style="display:inline"><button>Aprobar</button></form> ` +
+              `<form method="post" action="/panel/proofs/${p.id}/reject" style="display:inline" onsubmit="return confirm('¿Rechazar el comprobante?')"><button class="danger">Rechazar</button></form></td></tr>`,
+          )
+          .join("")}</tbody></table></div>`
+      : "";
+
+  const intro = admin
+    ? `Aprueba un comprobante (o marca pagada manualmente) para activar la suscripción y aprovisionar el plan.`
+    : `Paga tus facturas por <b>transferencia</b>: sube una foto o PDF del comprobante; un administrador lo revisa y activa tu servicio.`;
+  const body = `${topnav("invoices", lc, admin)}
 <p class="crumb"><a href="/panel">${t(lc, "nav.home")}</a> › <b>Facturas</b></p>
 <h1>Facturas</h1>
-<p class="muted">Marcar una factura como pagada (gateway <b>manual</b>) activa la suscripción y aprovisiona los servicios del plan.</p>
+<p class="muted">${intro}</p>
+${reviewCard}
 <div class="card"><h2>Facturas (${d.invoices.length})</h2>
 <table><thead><tr><th>Factura</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   return layout("Facturas", d.brandName, body, lc);
