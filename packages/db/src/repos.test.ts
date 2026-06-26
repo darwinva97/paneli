@@ -270,7 +270,7 @@ describe.skipIf(!url)("alta de cliente end-to-end (integración Postgres)", () =
       tenantId: A.tenant, name: "Plan Transf", price: 30, currency: "PEN", billingCycle: "monthly",
       entitlements: [{ serviceType: "email", limits: { mailboxes: 3 } }],
     });
-    const { subscriptionId, invoiceId } = await subscribeManual(db, { sellerTenantId: A.tenant, customerId: "transf", planId });
+    const { subscriptionId, invoiceId } = await subscribeManual(db, { sellerTenantId: A.tenant, customerId: "altu", planId });
 
     // Cliente sube el comprobante.
     const proofId = await submitPaymentProof(db, {
