@@ -108,6 +108,15 @@ export interface AppDeps {
   ensureSampleWebAccount?: (tenantId: string, userId: string) => Promise<string>;
   /** Cuota de sitios (uso/límite) de una cuenta web, según su entitlement. */
   siteQuota?: (resourceId: string, externalRef: string) => Promise<{ used: number; limit: number | null }>;
+  /** Cuota genérica de cualquier ítem (entitlement del plan + uso): bases, buzones,
+   *  buckets… Aplica el límite del plan en todos los módulos. */
+  itemQuota?: (
+    resourceId: string,
+    externalRef: string,
+    serviceType: string,
+    kind: string,
+    dimension: string,
+  ) => Promise<{ used: number; limit: number | null }>;
   /** Elige el EmailManager de un servicio de correo (agente real si tiene Nodo). */
   resolveEmailManager?: (account: WebAccountCtx) => EmailManager;
   /** Crea (idempotente) un servicio de correo de ejemplo bajo el tenant. */
@@ -354,6 +363,20 @@ export function createApp(deps: AppDeps) {
     return deps.repo.getWebResource(id, tree.subtree(actor.tenantId));
   };
 
+  // Cuota del plan (genérica): uso/límite y si está al tope (para bloquear el alta).
+  const quotaOf = async (
+    a: WebAccountCtx, serviceType: string, kind: string, dim: string,
+  ): Promise<{ used: number; limit: number | null } | undefined> => {
+    if (!deps.itemQuota) return undefined;
+    try {
+      return await deps.itemQuota(a.id, a.externalRef, serviceType, kind, dim);
+    } catch {
+      return undefined;
+    }
+  };
+  const quotaBlocked = (q?: { used: number; limit: number | null }): boolean =>
+    !!(q && q.limit !== null && q.used >= q.limit);
+
   // Nivel 2: índice — cuentas de hosting del alcance.
   app.get("/panel/sites", async (c) => {
     const actor = await actorOf(c.req.raw);
@@ -402,6 +425,7 @@ export function createApp(deps: AppDeps) {
     let sslCertificates: SslCertificate[] = [];
     let apps: InstalledApp[] = [];
     let siteQuota: { used: number; limit: number | null } | undefined;
+    let dbQuota: { used: number; limit: number | null } | undefined;
     try {
       if (active === "sites" && mgr?.sites) {
         sites = await mgr.sites.listSites(ctx, account.externalRef);
@@ -411,6 +435,7 @@ export function createApp(deps: AppDeps) {
       if (active === "databases" && mgr?.databases) {
         databases = await mgr.databases.listDatabases(ctx, account.externalRef);
         phpMyAdminUrl = mgr.databases.phpMyAdminUrl(ctx, account.externalRef);
+        dbQuota = await quotaOf(account, "web", "database", "databases");
       }
       if (active === "files" && mgr?.files) {
         ftpAccounts = await mgr.files.listFtpAccounts(ctx, account.externalRef);
@@ -426,6 +451,7 @@ export function createApp(deps: AppDeps) {
         brandName: brand(c), account, active, sites, databases, phpMyAdminUrl,
         ftpAccounts, fileManagerUrl, dnsRecords, sslCertificates, apps,
         ...(siteQuota ? { siteQuota } : {}),
+        ...(dbQuota ? { dbQuota } : {}),
       }),
     );
   });
@@ -485,7 +511,7 @@ export function createApp(deps: AppDeps) {
     const name = String(f["name"] ?? "").trim();
     const user = String(f["user"] ?? "").trim();
     const password = String(f["password"] ?? "");
-    if (ops && name && user) {
+    if (ops && name && user && !quotaBlocked(await quotaOf(account, "web", "database", "databases"))) {
       try {
         await ops.createDatabase(account.agent ?? EMPTY_AGENT, account.externalRef, { name, user, password });
       } catch {
@@ -690,14 +716,20 @@ export function createApp(deps: AppDeps) {
     let mailboxes: Mailbox[] = [];
     let forwarders: Forwarder[] = [];
     let aliases: EmailAlias[] = [];
+    let mailboxQuota: { used: number; limit: number | null } | undefined;
     try {
-      if (active === "mailboxes" && mgr?.mailboxes) mailboxes = await mgr.mailboxes.list(ctx, account.externalRef);
+      if (active === "mailboxes" && mgr?.mailboxes) {
+        mailboxes = await mgr.mailboxes.list(ctx, account.externalRef);
+        mailboxQuota = await quotaOf(account, "email", "mailbox", "mailboxes");
+      }
       if (active === "forwarders" && mgr?.forwarders) forwarders = await mgr.forwarders.list(ctx, account.externalRef);
       if (active === "aliases" && mgr?.aliases) aliases = await mgr.aliases.list(ctx, account.externalRef);
     } catch {
       // sin Nodo/agente o error → contenido vacío
     }
-    return c.html(emailContextView({ brandName: brand(c), account, active, mailboxes, forwarders, aliases }));
+    return c.html(
+      emailContextView({ brandName: brand(c), account, active, mailboxes, forwarders, aliases, ...(mailboxQuota ? { mailboxQuota } : {}) }),
+    );
   });
 
   app.post("/panel/emails/:id/mailboxes", async (c) => {
@@ -708,7 +740,7 @@ export function createApp(deps: AppDeps) {
     const f = await c.req.parseBody();
     const address = String(f["address"] ?? "").trim();
     const password = String(f["password"] ?? "");
-    if (ops && address) {
+    if (ops && address && !quotaBlocked(await quotaOf(account, "email", "mailbox", "mailboxes"))) {
       try {
         await ops.create(emailCtx(account), account.externalRef, { address, password });
       } catch {
@@ -1165,16 +1197,22 @@ export function createApp(deps: AppDeps) {
     let info: StorageInfo = defaultStorageInfo(account.externalRef);
     let buckets: Bucket[] = [];
     let keys: AccessKey[] = [];
+    let bucketQuota: { used: number; limit: number | null } | undefined;
     try {
       if (ops) {
         info = await ops.info(ctx, account.externalRef);
-        if (active === "buckets") buckets = await ops.listBuckets(ctx, account.externalRef);
+        if (active === "buckets") {
+          buckets = await ops.listBuckets(ctx, account.externalRef);
+          bucketQuota = await quotaOf(account, "object-storage", "bucket", "buckets");
+        }
       }
       if (active === "keys") keys = (await storageKeysOf(account)?.listAccessKeys(ctx, account.externalRef)) ?? [];
     } catch {
       // sin datos → endpoint por defecto
     }
-    return c.html(storageContextView({ brandName: brand(c), account, active, info, buckets, keys }));
+    return c.html(
+      storageContextView({ brandName: brand(c), account, active, info, buckets, keys, ...(bucketQuota ? { bucketQuota } : {}) }),
+    );
   });
 
   app.post("/panel/storage/:id/keys", async (c) => {
@@ -1223,7 +1261,7 @@ export function createApp(deps: AppDeps) {
     const f = await c.req.parseBody();
     const name = String(f["name"] ?? "").trim();
     const access = String(f["access"] ?? "private") === "public" ? "public" : "private";
-    if (ops && name) {
+    if (ops && name && !quotaBlocked(await quotaOf(account, "object-storage", "bucket", "buckets"))) {
       try {
         await ops.createBucket(storageCtxOf(account), account.externalRef, { name, access });
       } catch {

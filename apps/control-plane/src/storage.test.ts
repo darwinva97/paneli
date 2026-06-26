@@ -9,7 +9,7 @@ const tree = new TenantTree([{ id: "owner", parentId: null }]);
 const account: WebAccountCtx = { id: "s1", label: "storage-x", status: "active", externalRef: "storage-x", agent: null };
 
 /** App de prueba: actor owner, un espacio `s1`, ObjectStorageManager local. */
-function makeApp() {
+function makeApp(opts: { itemQuota?: () => Promise<{ used: number; limit: number | null }> } = {}) {
   const buckets: Bucket[] = [];
   const accessKeys: NewAccessKey[] = [];
   const mgr: ObjectStorageManager = {
@@ -77,6 +77,7 @@ function makeApp() {
     getSessionActor: async () => ({ userId: "u", tenantId: "owner", role: "owner_admin" }),
     repo,
     resolveObjectStorageManager: () => mgr,
+    ...(opts.itemQuota ? { itemQuota: opts.itemQuota } : {}),
   });
 }
 
@@ -125,6 +126,15 @@ describe("control-plane / módulo Object Storage (rutas)", () => {
 
   it("espacio fuera de alcance → 404", async () => {
     expect((await makeApp().request("/panel/storage/nope")).status).toBe(404);
+  });
+
+  it("respeta la cuota del plan: al tope no crea bucket y muestra el límite", async () => {
+    const app = makeApp({ itemQuota: async () => ({ used: 2, limit: 2 }) });
+    await app.request("/panel/storage/s1/buckets", form("name=nuevo&access=private"));
+    const html = await (await app.request("/panel/storage/s1?m=buckets")).text();
+    expect(html).not.toContain("nuevo"); // no se creó
+    expect(html).toContain("Buckets (2/2)");
+    expect(html).toContain("Mejora el plan");
   });
 
   it("crear access key muestra el secreto UNA vez en la respuesta", async () => {

@@ -261,6 +261,7 @@ export function siteContextView(d: {
   sslCertificates?: SslCertificate[];
   apps?: InstalledApp[];
   siteQuota?: { used: number; limit: number | null };
+  dbQuota?: { used: number; limit: number | null };
 }): string {
   const side = WEB_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -274,7 +275,7 @@ export function siteContextView(d: {
       : d.active === "apps"
       ? appsPanel(d.account, d.apps ?? [])
       : d.active === "databases"
-        ? databasesPanel(d.account, d.databases ?? [], d.phpMyAdminUrl ?? "")
+        ? databasesPanel(d.account, d.databases ?? [], d.phpMyAdminUrl ?? "", d.dbQuota)
         : d.active === "files"
           ? filesPanel(d.account, d.ftpAccounts ?? [], d.fileManagerUrl ?? "")
           : d.active === "dns"
@@ -291,6 +292,19 @@ export function siteContextView(d: {
 <p class="crumb"><a href="/panel/sites">Sitios web</a> › <b>${esc(d.account.label)}</b></p>
 <div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
   return layout(esc(d.account.label), d.brandName, body);
+}
+
+/** Contador con la cuota del plan + si está al tope (para bloquear el form de crear). */
+function quotaCounter(
+  count: number,
+  quota?: { used: number; limit: number | null },
+): { text: string; atLimit: boolean; limit: number | null } {
+  const hasLimit = !!(quota && quota.limit !== null);
+  return {
+    text: hasLimit ? `${quota!.used}/${quota!.limit}` : String(count),
+    atLimit: !!(quota && quota.limit !== null && quota.used >= quota.limit),
+    limit: quota?.limit ?? null,
+  };
 }
 
 function sitesPanel(
@@ -321,7 +335,12 @@ function sitesPanel(
 ${createCard}`;
 }
 
-function databasesPanel(account: WebAccountView, dbs: Database[], phpMyAdminUrl: string): string {
+function databasesPanel(
+  account: WebAccountView,
+  dbs: Database[],
+  phpMyAdminUrl: string,
+  quota?: { used: number; limit: number | null },
+): string {
   const rows = dbs.length
     ? dbs
         .map(
@@ -334,14 +353,18 @@ function databasesPanel(account: WebAccountView, dbs: Database[], phpMyAdminUrl:
   const pma = phpMyAdminUrl
     ? `<p style="margin-top:10px"><a href="${phpMyAdminUrl}" target="_blank" rel="noopener">Abrir phpMyAdmin ↗</a></p>`
     : "";
-  return `<div class="card"><h2>Bases de datos (${dbs.length})</h2>
-<table><thead><tr><th>Base</th><th>Usuario</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pma}</div>
-<div class="card"><h2>Crear base de datos MySQL</h2>
+  const q = quotaCounter(dbs.length, quota);
+  const createCard = q.atLimit
+    ? `<div class="card"><h2>Crear base de datos MySQL</h2><p class="muted">Has alcanzado el límite de tu plan (${q.limit} bases). Mejora el plan para crear más.</p></div>`
+    : `<div class="card"><h2>Crear base de datos MySQL</h2>
 <form method="post" action="/panel/sites/${account.id}/databases">
 <label>Nombre de la base</label><input name="name" type="text" placeholder="mi_app" style="width:320px" required>
 <label>Usuario</label><input name="user" type="text" placeholder="mi_app_user" style="width:320px" required>
 <label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
 <div style="margin-top:12px"><button>Crear base</button></div></form></div>`;
+  return `<div class="card"><h2>Bases de datos (${q.text})</h2>
+<table><thead><tr><th>Base</th><th>Usuario</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows}</tbody></table>${pma}</div>
+${createCard}`;
 }
 
 function filesPanel(account: WebAccountView, ftp: FtpAccount[], fileManagerUrl: string): string {
@@ -496,6 +519,7 @@ export function emailContextView(d: {
   mailboxes?: Mailbox[];
   forwarders?: Forwarder[];
   aliases?: EmailAlias[];
+  mailboxQuota?: { used: number; limit: number | null };
 }): string {
   const side = EMAIL_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -504,7 +528,7 @@ export function emailContextView(d: {
   }).join("");
   const content =
     d.active === "mailboxes"
-      ? mailboxesPanel(d.account, d.mailboxes ?? [])
+      ? mailboxesPanel(d.account, d.mailboxes ?? [], d.mailboxQuota)
       : d.active === "forwarders"
         ? forwardersPanel(d.account, d.forwarders ?? [])
         : d.active === "aliases"
@@ -520,7 +544,11 @@ export function emailContextView(d: {
   return layout(esc(d.account.label), d.brandName, body);
 }
 
-function mailboxesPanel(account: WebAccountView, mailboxes: Mailbox[]): string {
+function mailboxesPanel(
+  account: WebAccountView,
+  mailboxes: Mailbox[],
+  quota?: { used: number; limit: number | null },
+): string {
   const rows = mailboxes.length
     ? mailboxes
         .map(
@@ -530,13 +558,17 @@ function mailboxesPanel(account: WebAccountView, mailboxes: Mailbox[]): string {
         )
         .join("")
     : `<tr><td colspan="3" class="muted">Sin buzones. Crea el primero abajo.</td></tr>`;
-  return `<div class="card"><h2>Buzones (${mailboxes.length})</h2>
-<table><thead><tr><th>Dirección</th><th>Cuota</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-<div class="card"><h2>Crear buzón</h2>
+  const q = quotaCounter(mailboxes.length, quota);
+  const createCard = q.atLimit
+    ? `<div class="card"><h2>Crear buzón</h2><p class="muted">Has alcanzado el límite de tu plan (${q.limit} buzones). Mejora el plan para crear más.</p></div>`
+    : `<div class="card"><h2>Crear buzón</h2>
 <form method="post" action="/panel/emails/${account.id}/mailboxes">
 <label>Dirección</label><input name="address" type="email" placeholder="hola@midominio.com" style="width:320px" required>
 <label>Contraseña</label><input name="password" type="password" placeholder="••••••••" style="width:320px" required>
 <div style="margin-top:12px"><button>Crear buzón</button></div></form></div>`;
+  return `<div class="card"><h2>Buzones (${q.text})</h2>
+<table><thead><tr><th>Dirección</th><th>Cuota</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+${createCard}`;
 }
 
 function forwardersPanel(account: WebAccountView, forwarders: Forwarder[]): string {
@@ -910,6 +942,7 @@ export function storageContextView(d: {
   buckets?: Bucket[];
   keys?: AccessKey[];
   newKey?: NewAccessKey;
+  bucketQuota?: { used: number; limit: number | null };
 }): string {
   const side = STORAGE_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
@@ -920,7 +953,7 @@ export function storageContextView(d: {
       ? connectPanel(d.info)
       : d.active === "keys"
         ? keysPanel(d.account, d.keys ?? [], d.newKey)
-        : bucketsPanel(d.account, d.buckets ?? [], d.info);
+        : bucketsPanel(d.account, d.buckets ?? [], d.info, d.bucketQuota);
   const body = `${topnav("storage")}
 <p class="crumb"><a href="/panel/storage">Object Storage</a> › <b>${esc(d.account.label)}</b></p>
 <div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
@@ -933,7 +966,12 @@ function accessBadge(access: string): string {
     : '<span class="pill" style="background:#eff6ff;color:var(--brand);border-color:#bfdbfe">○ privado</span>';
 }
 
-function bucketsPanel(account: WebAccountView, buckets: Bucket[], info: StorageInfo): string {
+function bucketsPanel(
+  account: WebAccountView,
+  buckets: Bucket[],
+  info: StorageInfo,
+  quota?: { used: number; limit: number | null },
+): string {
   const rows = buckets.length
     ? buckets
         .map((b) => {
@@ -951,15 +989,19 @@ function bucketsPanel(account: WebAccountView, buckets: Bucket[], info: StorageI
         })
         .join("")
     : `<tr><td colspan="5" class="muted">Sin buckets. Crea el primero abajo.</td></tr>`;
-  return `<div class="card"><h2>Buckets (${buckets.length})</h2>
-<table><thead><tr><th>Nombre</th><th>Acceso</th><th>Objetos</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-<p class="muted" style="margin-top:10px">Endpoint S3: <code>${esc(info.endpoint)}</code> · región <code>${esc(info.region)}</code></p></div>
-<div class="card"><h2>Crear bucket</h2>
+  const q = quotaCounter(buckets.length, quota);
+  const createCard = q.atLimit
+    ? `<div class="card"><h2>Crear bucket</h2><p class="muted">Has alcanzado el límite de tu plan (${q.limit} buckets). Mejora el plan para crear más.</p></div>`
+    : `<div class="card"><h2>Crear bucket</h2>
 <p class="muted">Sube y baja objetos con tu propia herramienta S3 (aws-cli, SDK, rclone) — el panel solo gestiona los buckets (ultra liviano).</p>
 <form method="post" action="/panel/storage/${account.id}/buckets">
 <label for="bk-name">Nombre</label><input id="bk-name" name="name" type="text" placeholder="mis-archivos" pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]" title="minúsculas, números y guiones (3-63)" style="width:320px" required>
 <label for="bk-access">Acceso</label><select id="bk-access" name="access"><option value="private">privado</option><option value="public">público</option></select>
 <div style="margin-top:12px"><button>Crear bucket</button></div></form></div>`;
+  return `<div class="card"><h2>Buckets (${q.text})</h2>
+<table><thead><tr><th>Nombre</th><th>Acceso</th><th>Objetos</th><th>Tamaño</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+<p class="muted" style="margin-top:10px">Endpoint S3: <code>${esc(info.endpoint)}</code> · región <code>${esc(info.region)}</code></p></div>
+${createCard}`;
 }
 
 function connectPanel(info: StorageInfo): string {

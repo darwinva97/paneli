@@ -6,7 +6,7 @@
 import {
   createNeonDb, subscriptionsRepo, listTenants, seedDemo, membershipForUser, bootstrapMembership,
   ensureSampleWebAccount, dbWebManagement, ensureSampleEmailAccount, dbEmailManagement,
-  dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota,
+  dbDomainManagement, registerDomain, dbVpsManagement, ensureSampleVps, siteQuota, itemQuota,
   dbObjectStorage, ensureSampleObjectStorage,
   createNode, listNodes, getNode, deleteNode, attachNode, setNodeStatus,
   createPlan, listPlans, subscribeManual, listInvoices, payInvoiceManual,
@@ -64,6 +64,8 @@ export default {
       resolveManager: (account) => (account.agent ? agentWebManagement() : dbWebManagement(db)),
       ensureSampleWebAccount: (tenantId, userId) => ensureSampleWebAccount(db, tenantId, userId),
       siteQuota: (resourceId, externalRef) => siteQuota(db, resourceId, externalRef),
+      itemQuota: (resourceId, externalRef, serviceType, kind, dimension) =>
+        itemQuota(db, resourceId, externalRef, serviceType, kind, dimension),
       resolveEmailManager: (account) => (account.agent ? agentEmailManagement() : dbEmailManagement(db)),
       ensureSampleEmailAccount: (tenantId, userId) => ensureSampleEmailAccount(db, tenantId, userId),
       // Dominios: el registro real necesita un registrador → de momento solo db:domain.

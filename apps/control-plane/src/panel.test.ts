@@ -352,6 +352,21 @@ describe("panel — módulo Object Storage (vistas)", () => {
     expect(created).toContain("supersecret-1");
     expect(created.toLowerCase()).toContain("una"); // aviso "se muestra una sola vez"
   });
+
+  it("storageContextView (buckets) al tope de cuota bloquea el alta y muestra el límite", () => {
+    const acc = { id: "s1", label: "storage-x", status: "active", externalRef: "storage-x" };
+    const h = storageContextView({
+      brandName: "Paneli", account: acc, active: "buckets", info: defaultStorageInfo("storage-x"),
+      buckets: [
+        { name: "a", access: "private", region: "auto", sizeBytes: 0, objects: 0, createdAt: "2026-01-01T00:00:00Z" },
+        { name: "b", access: "private", region: "auto", sizeBytes: 0, objects: 0, createdAt: "2026-01-01T00:00:00Z" },
+      ],
+      bucketQuota: { used: 2, limit: 2 },
+    });
+    expect(h).toContain("Buckets (2/2)"); // contador con cuota
+    expect(h).toContain("Mejora el plan"); // bloqueado
+    expect(h).not.toContain('id="bk-name"'); // sin formulario de crear
+  });
 });
 
 describe("panel — módulo VPS (vistas)", () => {
