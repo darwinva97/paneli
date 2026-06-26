@@ -41,10 +41,32 @@ export interface BucketOps {
   deleteBucket(ctx: AgentContext, accountRef: string, name: string): Promise<void>;
 }
 
+/** Una clave de acceso S3 listada (sin el secreto: nunca se vuelve a mostrar). */
+export interface AccessKey {
+  accessKeyId: string;
+  createdAt: string;
+}
+
+/** Resultado de crear una clave: el `secretAccessKey` se entrega UNA sola vez. */
+export interface NewAccessKey {
+  accessKeyId: string;
+  secretAccessKey: string;
+  createdAt: string;
+}
+
+/** Capacidad: credenciales S3 del espacio (access key id + secret). El secreto se
+ *  guarda cifrado en reposo y solo se muestra al crearlo. */
+export interface AccessKeyOps {
+  listAccessKeys(ctx: AgentContext, accountRef: string): Promise<AccessKey[]>;
+  createAccessKey(ctx: AgentContext, accountRef: string): Promise<NewAccessKey>;
+  deleteAccessKey(ctx: AgentContext, accountRef: string, accessKeyId: string): Promise<void>;
+}
+
 export interface ObjectStorageManager {
   readonly id: string; // "db:object-storage"
   readonly serviceType: string; // "object-storage"
   storage?: BucketOps;
+  keys?: AccessKeyOps;
 }
 
 export interface StorageSubmodule {
@@ -55,6 +77,7 @@ export interface StorageSubmodule {
 
 export const STORAGE_SUBMODULES: StorageSubmodule[] = [
   { key: "buckets", label: "Buckets", ready: true },
+  { key: "keys", label: "Claves de acceso", ready: true },
   { key: "connect", label: "Conexión (S3)", ready: true },
 ];
 

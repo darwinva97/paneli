@@ -335,6 +335,23 @@ describe("panel — módulo Object Storage (vistas)", () => {
     expect(h).toContain("s3.paneli.app");
     expect(h).toContain("aws --endpoint-url");
   });
+
+  it("storageContextView (keys) lista el id sin secreto; con newKey muestra el secreto una vez", () => {
+    const acc = { id: "s1", label: "storage-x", status: "active", externalRef: "storage-x" };
+    const list = storageContextView({
+      brandName: "Paneli", account: acc, active: "keys", info: defaultStorageInfo("storage-x"),
+      keys: [{ accessKeyId: "AKIA1", createdAt: "2026-01-01T00:00:00Z" }],
+    });
+    expect(list).toContain("AKIA1");
+    expect(list).not.toContain("supersecret");
+    const created = storageContextView({
+      brandName: "Paneli", account: acc, active: "keys", info: defaultStorageInfo("storage-x"),
+      keys: [{ accessKeyId: "AKIA1", createdAt: "2026-01-01T00:00:00Z" }],
+      newKey: { accessKeyId: "AKIA1", secretAccessKey: "supersecret-1", createdAt: "2026-01-01T00:00:00Z" },
+    });
+    expect(created).toContain("supersecret-1");
+    expect(created.toLowerCase()).toContain("una"); // aviso "se muestra una sola vez"
+  });
 });
 
 describe("panel — módulo VPS (vistas)", () => {

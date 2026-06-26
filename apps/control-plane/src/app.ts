@@ -12,7 +12,7 @@ import {
   type EmailManager, type Mailbox, type Forwarder, type EmailAlias,
   type DomainManager, type ContactProfile, type VpsManager, type VpsInstance,
   type VpsBackup, type FirewallRule, type SshKey, defaultVpsInstance,
-  type ObjectStorageManager, type Bucket, type StorageInfo, defaultStorageInfo,
+  type ObjectStorageManager, type Bucket, type StorageInfo, type AccessKey, type NewAccessKey, defaultStorageInfo,
 } from "@paneli/core";
 import { assertAccess, scopeTenantIds, ForbiddenError } from "./scope";
 import { resolveLocale, type Locale } from "./i18n";
@@ -1124,6 +1124,7 @@ export function createApp(deps: AppDeps) {
   };
   const storageCtxOf = (account: WebAccountCtx) => account.agent ?? EMPTY_AGENT;
   const storageOpsOf = (account: WebAccountCtx) => deps.resolveObjectStorageManager?.(account)?.storage;
+  const storageKeysOf = (account: WebAccountCtx) => deps.resolveObjectStorageManager?.(account)?.keys;
 
   app.get("/panel/storage", async (c) => {
     const actor = await actorOf(c.req.raw);
@@ -1163,15 +1164,55 @@ export function createApp(deps: AppDeps) {
     const ctx = storageCtxOf(account);
     let info: StorageInfo = defaultStorageInfo(account.externalRef);
     let buckets: Bucket[] = [];
+    let keys: AccessKey[] = [];
     try {
       if (ops) {
         info = await ops.info(ctx, account.externalRef);
         if (active === "buckets") buckets = await ops.listBuckets(ctx, account.externalRef);
       }
+      if (active === "keys") keys = (await storageKeysOf(account)?.listAccessKeys(ctx, account.externalRef)) ?? [];
     } catch {
       // sin datos → endpoint por defecto
     }
-    return c.html(storageContextView({ brandName: brand(c), account, active, info, buckets }));
+    return c.html(storageContextView({ brandName: brand(c), account, active, info, buckets, keys }));
+  });
+
+  app.post("/panel/storage/:id/keys", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await storageInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const keysOps = storageKeysOf(account);
+    const ctx = storageCtxOf(account);
+    let newKey: NewAccessKey | undefined;
+    let keys: AccessKey[] = [];
+    try {
+      if (keysOps) {
+        newKey = await keysOps.createAccessKey(ctx, account.externalRef);
+        keys = await keysOps.listAccessKeys(ctx, account.externalRef);
+      }
+    } catch {
+      /* noop */
+    }
+    // Render directo (no redirect) para mostrar el secreto UNA sola vez.
+    const info = (await storageOpsOf(account)?.info(ctx, account.externalRef).catch(() => undefined)) ?? defaultStorageInfo(account.externalRef);
+    return c.html(
+      storageContextView({ brandName: brand(c), account, active: "keys", info, keys, ...(newKey ? { newKey } : {}) }),
+    );
+  });
+
+  app.post("/panel/storage/:id/keys/:keyId/delete", async (c) => {
+    if (!(await actorOf(c.req.raw))) return c.redirect("/panel/login");
+    const account = await storageInScope(c.req.raw, c.req.param("id"));
+    if (!account) return c.notFound();
+    const keysOps = storageKeysOf(account);
+    if (keysOps) {
+      try {
+        await keysOps.deleteAccessKey(storageCtxOf(account), account.externalRef, c.req.param("keyId"));
+      } catch {
+        /* noop */
+      }
+    }
+    return c.redirect(`/panel/storage/${account.id}?m=keys`);
   });
 
   app.post("/panel/storage/:id/buckets", async (c) => {

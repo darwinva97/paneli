@@ -46,9 +46,11 @@ Nodo/credencial; si no, `db:object-storage`.
 - `/panel/storage/:id?m=<submódulo>` — espacio seleccionado:
   - **Buckets** (`m=buckets`, default): tabla (nombre · acceso · objetos · tamaño ·
     fecha · borrar · alternar público/privado) + form crear (nombre + acceso).
+  - **Claves de acceso** (`m=keys`): credenciales S3 (`accessKeyId` + `secret`).
+    Crear genera el par y **muestra el secreto UNA sola vez** (se guarda cifrado en
+    reposo con `crypto.ts`); listar muestra solo el `accessKeyId`; revocar elimina.
   - **Conexión (S3)** (`m=connect`): `endpoint` + region + provider, con nota de
-    cómo conectarse (aws-cli/SDK). Las **access keys** S3 son el siguiente slice
-    (se cifrarán con `crypto.ts`).
+    cómo conectarse (aws-cli/SDK) usando las claves de acceso.
 - Nav principal: Inicio · Sitios · Emails · Dominios · VPS · **Storage**. Cuenta en
   el Inicio como un módulo más.
 
@@ -57,9 +59,17 @@ Nodo/credencial; si no, `db:object-storage`.
 Dimensiones del Tipo (`service-types.ts`): `buckets` (count), `storageGb` (GB),
 `objects` (count). El plan de ejemplo siembra `{ buckets: 5, storageGb: 10 }`.
 
+## Claves de acceso (capacidad `AccessKeyOps`) ✅
+
+`listAccessKeys` (solo `accessKeyId`+fecha), `createAccessKey` (devuelve el secreto
+una vez), `deleteAccessKey` (revoca). En `db:object-storage` se guardan en
+`resource_items` kind `access-key` (name = `accessKeyId`, data = `{ secretEnc }`).
+El **cifrado se inyecta** desde el worker (`dbObjectStorage(db, { encrypt })` con
+`encryptSecret`/`SECRETS_KEY`), igual que el token de agente — el core/db no conoce
+la clave. El secreto **nunca** se relista; solo se muestra al crearlo.
+
 ## Pendiente (siguientes slices)
 
-- **Access keys S3** (crear/rotar/revocar; secreto mostrado una vez, cifrado en
-  reposo con `crypto.ts`).
+- **Rotar** clave (crear nueva + revocar vieja en un paso) y **uso por clave**.
 - **Uso real** (sizeBytes/objects) reportado por `managed:r2`/`agent:minio`.
 - **CORS / lifecycle / versioning** por bucket (cuando haya backend real).

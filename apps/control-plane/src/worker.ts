@@ -73,7 +73,7 @@ export default {
       resolveVpsManager: () => dbVpsManagement(db),
       ensureSampleVps: (tenantId, userId) => ensureSampleVps(db, tenantId, userId),
       // Object Storage: el backend real (R2/S3/MinIO) se atacha luego → de momento db.
-      resolveObjectStorageManager: () => dbObjectStorage(db),
+      resolveObjectStorageManager: () => dbObjectStorage(db, { encrypt: (s) => encryptSecret(s, key) }),
       ensureSampleObjectStorage: (tenantId, userId) => ensureSampleObjectStorage(db, tenantId, userId),
       // Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos.
       listNodes: (tenantIds) => listNodes(db, tenantIds),

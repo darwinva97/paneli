@@ -10,7 +10,7 @@ import {
   type Website, type Database, type FtpAccount, type DnsRecord, type SslCertificate, type InstalledApp,
   type Mailbox, type Forwarder, type EmailAlias, type ContactProfile,
   type VpsInstance, type VpsBackup, type FirewallRule, type SshKey,
-  type Bucket, type StorageInfo,
+  type Bucket, type StorageInfo, type AccessKey, type NewAccessKey,
 } from "@paneli/core";
 import { t, type Locale } from "./i18n";
 
@@ -908,13 +908,19 @@ export function storageContextView(d: {
   active: string;
   info: StorageInfo;
   buckets?: Bucket[];
+  keys?: AccessKey[];
+  newKey?: NewAccessKey;
 }): string {
   const side = STORAGE_SUBMODULES.map((s) => {
     if (s.key === d.active) return `<span class="sm active">${s.label}</span>`;
     return `<a class="sm" href="/panel/storage/${d.account.id}?m=${s.key}">${s.label}</a>`;
   }).join("");
   const content =
-    d.active === "connect" ? connectPanel(d.info) : bucketsPanel(d.account, d.buckets ?? [], d.info);
+    d.active === "connect"
+      ? connectPanel(d.info)
+      : d.active === "keys"
+        ? keysPanel(d.account, d.keys ?? [], d.newKey)
+        : bucketsPanel(d.account, d.buckets ?? [], d.info);
   const body = `${topnav("storage")}
 <p class="crumb"><a href="/panel/storage">Object Storage</a> › <b>${esc(d.account.label)}</b></p>
 <div class="ctx"><nav class="side">${side}</nav><section class="content">${content}</section></div>`;
@@ -966,7 +972,35 @@ function connectPanel(info: StorageInfo): string {
 </table></div>
 <div class="card"><h2>Ejemplo (aws-cli)</h2>
 <p><code>aws --endpoint-url ${esc(info.endpoint)} s3 ls</code></p>
-<p class="muted">Las <b>claves de acceso</b> S3 (access key / secret) son el siguiente slice: se generarán aquí y se guardarán cifradas.</p></div>`;
+<p class="muted">Genera tus credenciales en la pestaña <b>Claves de acceso</b> y úsalas como access key / secret de S3.</p></div>`;
+}
+
+function keysPanel(account: WebAccountView, keys: AccessKey[], newKey?: NewAccessKey): string {
+  const banner = newKey
+    ? `<div class="card" style="border-color:#fca5a5;background:#fef2f2">
+<h2 style="color:#b91c1c">Clave creada — cópiala ahora ⚠️</h2>
+<p class="muted">El <b>secreto se muestra una sola vez</b>; no se puede recuperar después.</p>
+<table>
+<tr><td class="muted">Access key ID</td><td><code>${esc(newKey.accessKeyId)}</code></td></tr>
+<tr><td class="muted">Secret access key</td><td><code>${esc(newKey.secretAccessKey)}</code></td></tr>
+</table></div>`
+    : "";
+  const rows = keys.length
+    ? keys
+        .map(
+          (k) =>
+            `<tr><td><code>${esc(k.accessKeyId)}</code></td><td class="muted">${esc(k.createdAt.slice(0, 19).replace("T", " "))}</td>` +
+            `<td style="text-align:right"><form method="post" action="/panel/storage/${account.id}/keys/${encodeURIComponent(k.accessKeyId)}/delete" style="display:inline" onsubmit="return confirm('¿Revocar la clave ${esc(k.accessKeyId)}? Las apps que la usen dejarán de funcionar.')"><button class="danger">Revocar</button></form></td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Sin claves. Crea una para conectarte por S3.</td></tr>`;
+  return `${banner}
+<div class="card"><h2>Claves de acceso (${keys.length})</h2>
+<p class="muted">Credenciales S3 del espacio. El secreto se guarda cifrado y solo se ve al crearlo.</p>
+<table><thead><tr><th>Access key ID</th><th>Creada</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="card"><h2>Crear clave de acceso</h2>
+<form method="post" action="/panel/storage/${account.id}/keys">
+<div><button>Crear clave de acceso</button></div></form></div>`;
 }
 
 // ── Infraestructura (owner/reseller): registrar Nodos y atacharlos a recursos ──

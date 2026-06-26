@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   TenantTree, type ObjectStorageManager, type Bucket, type StorageInfo, type NewBucket,
-  type BucketAccess, defaultStorageInfo, normalizeAccess,
+  type BucketAccess, type AccessKey, type NewAccessKey, defaultStorageInfo, normalizeAccess,
 } from "@paneli/core";
 import { createApp, type Repo, type WebAccountCtx } from "./app";
 
@@ -11,6 +11,7 @@ const account: WebAccountCtx = { id: "s1", label: "storage-x", status: "active",
 /** App de prueba: actor owner, un espacio `s1`, ObjectStorageManager local. */
 function makeApp() {
   const buckets: Bucket[] = [];
+  const accessKeys: NewAccessKey[] = [];
   const mgr: ObjectStorageManager = {
     id: "db:object-storage",
     serviceType: "object-storage",
@@ -37,6 +38,24 @@ function makeApp() {
       async deleteBucket(_c, _r, name) {
         const i = buckets.findIndex((x) => x.name === name);
         if (i >= 0) buckets.splice(i, 1);
+      },
+    },
+    keys: {
+      async listAccessKeys(): Promise<AccessKey[]> {
+        return accessKeys.map((k) => ({ accessKeyId: k.accessKeyId, createdAt: k.createdAt }));
+      },
+      async createAccessKey(): Promise<NewAccessKey> {
+        const k: NewAccessKey = {
+          accessKeyId: `AKIA${accessKeys.length + 1}`,
+          secretAccessKey: `supersecret-${accessKeys.length + 1}`,
+          createdAt: "2026-01-01T00:00:00Z",
+        };
+        accessKeys.push(k);
+        return k;
+      },
+      async deleteAccessKey(_c, _r, id) {
+        const i = accessKeys.findIndex((x) => x.accessKeyId === id);
+        if (i >= 0) accessKeys.splice(i, 1);
       },
     },
   };
@@ -106,5 +125,30 @@ describe("control-plane / módulo Object Storage (rutas)", () => {
 
   it("espacio fuera de alcance → 404", async () => {
     expect((await makeApp().request("/panel/storage/nope")).status).toBe(404);
+  });
+
+  it("crear access key muestra el secreto UNA vez en la respuesta", async () => {
+    const app = makeApp();
+    const r = await app.request("/panel/storage/s1/keys", form(""));
+    expect(r.status).toBe(200); // render directo (no redirect) para mostrar el secreto
+    const html = await r.text();
+    expect(html).toContain("AKIA1");
+    expect(html).toContain("supersecret-1");
+  });
+
+  it("listar claves (m=keys) muestra el id pero NUNCA el secreto", async () => {
+    const app = makeApp();
+    await app.request("/panel/storage/s1/keys", form(""));
+    const html = await (await app.request("/panel/storage/s1?m=keys")).text();
+    expect(html).toContain("AKIA1");
+    expect(html).not.toContain("supersecret-1");
+  });
+
+  it("revocar access key la elimina", async () => {
+    const app = makeApp();
+    await app.request("/panel/storage/s1/keys", form(""));
+    await app.request("/panel/storage/s1/keys/AKIA1/delete", form(""));
+    const html = await (await app.request("/panel/storage/s1?m=keys")).text();
+    expect(html).not.toContain("AKIA1");
   });
 });
